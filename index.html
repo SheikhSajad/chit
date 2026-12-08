@@ -105,7 +105,7 @@ textarea.in{min-height:150px;font-size:14px}
 <a href="#/more" data-t="more"><span class="ic">⚙️</span>Settings</a>
 </div></nav>
 <script>
-const KEY='ibnchit_v1';
+const KEY='ibnchit_v2';
 const $=s=>document.querySelector(s);
 const uid=()=>Math.random().toString(36).slice(2,9);
 const inr=n=>'₹'+Math.round(n).toLocaleString('en-IN');
@@ -122,7 +122,7 @@ function seed(){
   const last=['Bhat','Mir','Dar','Lone','Wani','Sofi','Khan','Malik','Shah','Rather','Ganie','Sheikh'];
   const members=Array.from({length:48},(_,i)=>({id:uid(),name:first[i%24]+' '+last[(i*7+Math.floor(i/24))%12],phone:'99'+String(10000000+i*1371137).slice(-8)}));
   const g={id:uid(),name:'IBN Chit Fund 2027',members,start:new Date(2027,0,1).toISOString(),months:12,monthly:5000,dates:[5,20],perDraw:2,drawTime:'17:00',draws:[],payments:{0:{}}};
-  members.forEach((x,i)=>{if(i%5!==2)g.payments[0][x.id]=true});
+  members.forEach((x,i)=>{if(i%5!==2)g.payments[0][x.id]=true;x.kyc=i%7===3?null:{status:i%4===1?'pending':'verified',masked:'XXXX XXXX '+String(1000+i*137).slice(-4)}});
   return {groups:[g],gid:g.id};
 }
 let S;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
@@ -147,6 +147,8 @@ const paid=(g,m,id)=>!!g.payments[m]?.[id];
 const paidCount=(g,m)=>g.members.filter(x=>paid(g,m,x.id)).length;
 const unpaid=(g,m)=>g.members.filter(x=>!paid(g,m,x.id));
 const wonAt=(g,id)=>g.draws.findIndex(d=>d.winners.includes(id));
+const kycOf=x=>x.kyc?.status||'missing';
+const kycChip=x=>({verified:'<span class="chip ok">🪪 ✓</span>',pending:'<span class="chip gold">🪪 Pending</span>',missing:'<span class="chip bad">🪪 Missing</span>'})[kycOf(x)];
 const eligible=g=>g.members.filter(x=>wonAt(g,x.id)<0);
 const monthName=(g,m)=>{const d=evDate(g,m*g.dates.length);return MON[d.getMonth()]+' '+d.getFullYear()};
 const fmtD=d=>d.getDate()+' '+MON[d.getMonth()]+' '+d.getFullYear();
@@ -187,6 +189,7 @@ function Home(){
   :`<div class="card hero"><div class="lbl">Chit completed</div><div class="big">All ${events(g)} draws done 🎉</div></div>`}
   <div class="grid2"><div class="stat"><span>Collected · ${monthName(g,m)}</span><b style="color:var(--gr)">${inr(pc*g.monthly)}</b></div><div class="stat"><span>Pending dues</span><b style="color:var(--bad)">${inr((g.members.length-pc)*g.monthly)}</b></div>
   <div class="stat"><span>Members paid</span><b>${pc}/${g.members.length}</b></div><div class="stat"><span>Winners so far</span><b>${g.draws.length*g.perDraw}/${g.members.length}</b></div></div>
+  <a class="card row between" href="#/members" style="text-decoration:none;color:inherit;padding:12px 14px"><b style="font-size:14px">🪪 Aadhaar verified</b><span class="num" style="font-weight:700">${g.members.filter(x=>kycOf(x)==='verified').length}/${g.members.length} ›</span></a>
   <div class="card"><div class="row between"><b>Collection · ${monthName(g,m)}</b><a class="chip m" href="#/members?pay">Mark payments ›</a></div>
   <div class="bar"><i style="width:${g.members.length?pc/g.members.length*100:0}%"></i></div><div class="mut">${inr(pc*g.monthly)} of ${inr(pot(g))}</div></div>
   <h2>How this year works</h2>
@@ -206,12 +209,13 @@ function Members(){
   const g=G(),m=curMonth(g);if(pm===null)pm=m;
   const f=g.members.filter(x=>(x.name+x.phone).toLowerCase().includes(q.toLowerCase()));
   let body='';
-  if(mtab==='list')body=`<div class="card list">${f.map(x=>{const w=wonAt(g,x.id);return `<div class="item tap" onclick="editMember('${x.id}')">${av(x.name)}<div class="grow"><b>${esc(x.name)}</b><span class="mut">+91 ${esc(x.phone)}</span></div>${w>=0?`<span class="chip gold">🏆 Draw ${w+1}</span>`:''}<span class="chip ${paid(g,m,x.id)?'ok':'bad'}">${paid(g,m,x.id)?'Paid':'Due'}</span></div>`}).join('')||'<div class="empty">No match</div>'}</div>
+  if(mtab==='list')body=`<div class="card list">${f.map(x=>{const w=wonAt(g,x.id);return `<div class="item tap" onclick="editMember('${x.id}')">${av(x.name)}<div class="grow"><b>${esc(x.name)}</b><span class="mut">+91 ${esc(x.phone)}</span></div>${w>=0?`<span class="chip gold">🏆 D${w+1}</span>`:''}${kycChip(x)}<span class="chip ${paid(g,m,x.id)?'ok':'bad'}">${paid(g,m,x.id)?'Paid':'Due'}</span></div>`}).join('')||'<div class="empty">No match</div>'}</div>
   <div class="row" style="gap:8px"><button class="btn ghost" style="flex:1" onclick="editMember()">+ Add member</button><button class="btn ghost" style="flex:1" onclick="importMembers()">⬆ Import list</button></div>`;
   if(mtab==='pay'){const up=unpaid(g,pm);body=`<div class="row between" style="margin-bottom:10px"><button class="btn ghost sm" ${pm<=0?'disabled':''} onclick="pm--;render()">‹</button><b>${monthName(g,pm)}</b><button class="btn ghost sm" ${pm>=g.months-1?'disabled':''} onclick="pm++;render()">›</button></div>
   <div class="grid2"><div class="stat"><span>Collected</span><b style="color:var(--gr)">${inr(paidCount(g,pm)*g.monthly)}</b></div><div class="stat"><span>Pending (${up.length})</span><b style="color:var(--bad)">${inr(up.length*g.monthly)}</b></div></div>
   <div class="card list">${f.map(x=>{const p=paid(g,pm,x.id);return `<div class="item">${av(x.name)}<div class="grow"><b>${esc(x.name)}</b><span class="mut">${inr(g.monthly)}</span></div>${p?'':`<a class="btn wa sm" target="_blank" rel="noopener" href="${waLink(x.phone,dueMsg(g,x))}">Remind</a>`}<button class="paybtn ${p?'on':''}" aria-label="Mark paid" onclick="togglePay(${pm},'${x.id}')">${p?'✓':''}</button></div>`}).join('')}</div>`}
   return hdr('Members · '+g.members.length)+`<div class="seg"><button class="${mtab==='list'?'on':''}" onclick="mtab='list';render()">All members</button><button class="${mtab==='pay'?'on':''}" onclick="mtab='pay';render()">Monthly payments</button></div>
+  ${(()=>{const c={verified:0,pending:0,missing:0};g.members.forEach(x=>c[kycOf(x)]++);return `<div class="card row between" style="padding:12px 14px"><b style="font-size:14px">🪪 Aadhaar</b><span class="mut"><b style="color:var(--gr)">${c.verified}</b> verified · <b style="color:#b2401f">${c.pending}</b> pending · <b style="color:var(--bad)">${c.missing}</b> missing</span></div>`})()}
   <input class="in search" placeholder="Search name or phone" value="${esc(q)}" oninput="q=this.value;clearTimeout(window._qs);window._qs=setTimeout(()=>{render();const i=document.querySelector('.search');i.focus();i.setSelectionRange(q.length,q.length)},300)">${body}`;
 }
 
@@ -230,6 +234,7 @@ function Draw(){
   ${got.length>=g.perDraw?`<div class="row" style="gap:8px"><button class="btn green" style="flex:1" onclick="confirmDraw()">✅ Confirm &amp; save</button><button class="btn ghost" onclick="ask('Discard these winners and redraw?',()=>{ds={};render()},'Redraw')">Redo</button></div>
   <a class="btn wa full" style="margin-top:8px" target="_blank" rel="noopener" href="${waShare(resultMsg(g,k,got))}">Share result on WhatsApp</a>`
   :`<button class="btn gold full" ${ds.spinning?'disabled':''} onclick="spin()" style="font-size:16px;padding:15px">${ds.spinning?'Drawing…':got.length?'Draw winner '+(got.length+1):'Spin — draw winner 1'}</button>`}</div>
+  ${(()=>{const nv=el.filter(x=>kycOf(x)!=='verified');return nv.length?`<div class="card" style="border-color:#efd9a3;background:#fffaf0"><b style="color:#b2401f">🪪 ${nv.length} in the pot without verified Aadhaar</b><div class="mut" style="margin-top:4px">${nv.slice(0,6).map(x=>esc(x.name)).join(', ')}${nv.length>6?' +'+(nv.length-6)+' more':''}. Verify before paying out a winner.</div></div>`:''})()}
   ${due.length?`<div class="card" style="border-color:#f6c9c4;background:#fff6f4"><b style="color:var(--bad)">⚠ ${due.length} member${due.length>1?'s have':' has'} not paid for ${monthName(g,curMonth(g))}</b><div class="mut" style="margin-top:4px">${due.slice(0,8).map(x=>esc(x.name)).join(', ')}${due.length>8?' +'+(due.length-8)+' more':''}</div><button class="btn sm ghost" style="margin-top:10px" onclick="remindAll(true)">Send dues reminders</button></div>`:''}
   ${sched}`;
 }
@@ -274,14 +279,18 @@ function remindAll(duesOnly){const g=G();const u=unpaid(g,curMonth(g));
   sheet(`<h3>Remind members</h3>${duesOnly?'':`<a class="btn wa full" target="_blank" rel="noopener" href="${waShare(drawMsg(g))}">📣 Post draw reminder to WhatsApp group</a><button class="btn ghost full" style="margin-top:8px" onclick="ics(G())">📅 Add all draws to my calendar</button>`}
   <h2>Pending dues (${u.length})</h2><div class="list">${u.map(x=>`<div class="item">${av(x.name)}<div class="grow"><b>${esc(x.name)}</b><span class="mut">${inr(g.monthly)}</span></div><a class="btn wa sm" target="_blank" rel="noopener" href="${waLink(x.phone,dueMsg(g,x))}">Send</a></div>`).join('')||'<div class="empty">Everyone has paid ✅</div>'}</div>`)}
 function editMember(id){const g=G(),x=id?g.members.find(m=>m.id===id):null;const w=x?wonAt(g,x.id):-1;
-  sheet(`<h3>${x?'Edit member':'Add member'}</h3>${w>=0?`<div class="chip gold" style="margin-bottom:6px">🏆 Won draw ${w+1} · ${fmtD(evDate(g,w))}</div>`:''}<label class="f">Full name</label><input class="in" id="mn" value="${esc(x?.name||'')}" placeholder="e.g. Ghulam Nabi Bhat"><label class="f">WhatsApp number</label><input class="in" id="mp" inputmode="tel" value="${esc(x?.phone||'')}" placeholder="10-digit mobile">
+  sheet(`<h3>${x?'Edit member':'Add member'}</h3>${w>=0?`<div class="chip gold" style="margin-bottom:6px">🏆 Won draw ${w+1} · ${fmtD(evDate(g,w))}</div>`:''}${x?`<div class="card" style="background:var(--sf2);border:0;padding:12px;margin:0 0 4px"><div class="row between"><b>🪪 Aadhaar</b>${kycChip(x)}</div><div class="mut" style="margin-top:4px">${x.kyc?esc(x.kyc.masked)+(x.kyc.status==='pending'?' · submitted from member app — check the photos, then verify':' · verified'):'Not uploaded yet. The member is asked for it on first login.'}</div>
+  ${x.kyc&&x.kyc.status==='pending'?`<div class="row" style="gap:8px;margin-top:10px"><button class="btn green sm" style="flex:1" id="kv">✓ Mark verified</button><button class="btn ghost sm" style="flex:1;color:var(--bad)" id="kr">Reject</button></div>`:''}</div>`:''}<label class="f">Full name</label><input class="in" id="mn" value="${esc(x?.name||'')}" placeholder="e.g. Ghulam Nabi Bhat"><label class="f">WhatsApp number</label><input class="in" id="mp" inputmode="tel" value="${esc(x?.phone||'')}" placeholder="10-digit mobile">
   <button class="btn full" style="margin-top:16px" id="ms">Save</button>${x&&w<0?`<button class="btn ghost full" style="margin-top:8px;color:var(--bad)" id="md">Remove member</button>`:''}`,bg=>{
   bg.querySelector('#ms').onclick=()=>{const n=bg.querySelector('#mn').value.trim(),p=bg.querySelector('#mp').value.replace(/\D/g,'').slice(-10);if(!n)return toast('Enter a name');
     if(x){x.name=n;x.phone=p}else g.members.push({id:uid(),name:n,phone:p});save();bg.remove();toast(x?'Saved':'Member added');render()};
+  const kv=bg.querySelector('#kv'),kr=bg.querySelector('#kr');
+  if(kv)kv.onclick=()=>{x.kyc.status='verified';save();bg.remove();toast('Aadhaar verified for '+x.name);render()};
+  if(kr)kr.onclick=()=>{x.kyc=null;save();bg.remove();toast('Rejected — '+x.name+' will be asked to upload again');render()};
   const del=bg.querySelector('#md');if(del)del.onclick=()=>{bg.remove();ask('Remove '+x.name+'?',()=>{g.members=g.members.filter(m=>m.id!==x.id);save();render()},'Remove')}})}
 function importMembers(){sheet(`<h3>Import members</h3><p class="mut">Paste one member per line as <b>Name, phone</b>. This replaces the current list and is only allowed before the first draw.</p><textarea class="in" id="il" style="margin-top:10px" placeholder="Ghulam Nabi Bhat, 9906012345&#10;Abdul Rashid Mir, 7006012345"></textarea><button class="btn full" style="margin-top:12px" id="ig">Replace member list</button>`,bg=>{
   bg.querySelector('#ig').onclick=()=>{const g=G();if(g.draws.length)return toast('Draws already started — edit members one by one');
-    const rows=bg.querySelector('#il').value.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const ph=(l.match(/\+?[\d][\d\s-]{8,}\d/)||[''])[0];return {id:uid(),name:l.replace(ph,'').replace(/[,;|\t]/g,' ').replace(/\s+/g,' ').trim(),phone:ph.replace(/\D/g,'').slice(-10)}}).filter(r=>r.name);
+    const rows=bg.querySelector('#il').value.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const ph=(l.match(/\+?[\d][\d\s-]{8,}\d/)||[''])[0];return {id:uid(),kyc:null,name:l.replace(ph,'').replace(/[,;|\t]/g,' ').replace(/\s+/g,' ').trim(),phone:ph.replace(/\D/g,'').slice(-10)}}).filter(r=>r.name);
     if(!rows.length)return toast('Nothing to import');g.members=rows;g.payments={0:{}};save();bg.remove();toast(rows.length+' members imported'+(rows.length!==48?' (plan expects 48)':''));render()}})}
 function savePlan(){const g=G();const v=k=>$(k).value;const dates=[...new Set(v('#s_d').split(/[^\d]+/).map(Number).filter(n=>n>=1&&n<=28))].sort((a,b)=>a-b);
   if(!dates.length)return toast('Enter draw dates between 1 and 28');const[y,mo]=v('#s_s').split('-');
