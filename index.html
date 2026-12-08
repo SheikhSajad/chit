@@ -360,6 +360,7 @@ function More(){
   <button class="btn full" style="margin-top:12px" id="savep">Save plan</button></div>
   <div class="card list">
   <a class="item tap" style="text-decoration:none;color:inherit" target="_blank" rel="noopener" href="${waShare('IBN Chit Fund member app: '+MEMBER_APP)}"><span style="font-size:20px">🔗</span><div class="grow"><b>Share member app link</b><span class="mut">${MEMBER_APP.replace('https://','')}</span></div></a>
+  <div class="item tap" id="orgs"><span style="font-size:20px">🧑‍💼</span><div class="grow"><b>Organisers</b><span class="mut">Who can log in to this organiser app</span></div></div>
   <div class="item tap" id="pw"><span style="font-size:20px">🔑</span><div class="grow"><b>Change password</b><span class="mut">For this organiser login</span></div></div>
   <div class="item tap" id="out"><span style="font-size:20px">🚪</span><div class="grow"><b>Log out</b></div></div></div>
   <p class="mut" style="text-align:center;margin-top:18px">Built by <a href="https://sbnapps.com" style="color:var(--m)">SBNApps</a></p>`;
@@ -368,10 +369,32 @@ function bindMore(){
   $('#savep').onclick=()=>{const v=k=>$(k).value;const dates=[...new Set(v('#s_d').split(/[^\d]+/).map(Number).filter(n=>n>=1&&n<=28))].sort((a,b)=>a-b);if(!dates.length)return toast('Enter draw dates between 1 and 28');
     act('chit_org_save_plan',{p:{monthly:+v('#s_m'),months:+v('#s_t'),dates,per_draw:+v('#s_w'),draw_time:v('#s_h'),start_month:v('#s_s')+'-01',upi_id:v('#s_u').trim(),organiser_wa:v('#s_wa').replace(/\D/g,'')}},'Plan saved').then(poke).catch(()=>{})};
   $('#out').onclick=()=>ask('Log out?',()=>logout(),'Log out');
+  $('#orgs').onclick=openOrganisers;
   $('#pw').onclick=()=>sheet(`<h3>Change password</h3><label class="f">Current password</label><input class="in" type="password" id="po" autocomplete="current-password"><label class="f">New password (8+ characters)</label><input class="in" type="password" id="pn" autocomplete="new-password"><button class="btn full" style="margin-top:14px" id="pgo">Change password</button>`,bg=>{
     bg.querySelector('#pgo').onclick=async()=>{try{await act('chit_org_change_password',{p_old:bg.querySelector('#po').value,p_new:bg.querySelector('#pn').value},'Password changed — other devices are logged out');bg.remove()}catch(e){}}});
 }
 
+
+/* ---------- organisers ---------- */
+const tempPw=()=>{const a='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';const r=crypto.getRandomValues(new Uint8Array(8));return 'IBN-'+[...r].map(x=>a[x%a.length]).join('')};
+const orgLoginMsg=(name,email,pw)=>`Assalamu Alaikum ${name.split(' ')[0]} sahib,\n\nYou've been added as an organiser of *IBN Chit Fund*.\n\nOpen: https://chit.sbnapps.com\nEmail: ${email}\nTemporary password: *${pw}*\n\nPlease change your password after logging in (Settings → Change password).`;
+async function openOrganisers(){
+  let r;try{r=await Chit.rpc('chit_org_list_organisers',{p_token:token})}catch(e){return toast(Chit.errText(e))}
+  const owner=r.my_role==='owner';
+  sheet(`<h3>Organisers</h3><p class="mut" style="margin:-4px 0 8px">${owner?'Everyone here can run draws, mark payments and verify Aadhaar. Only you (owner) can add or remove organisers.':'Only the owner can add or remove organisers.'}</p>
+  <div class="list">${r.list.map(o=>`<div class="item">${av(o.name)}<div class="grow"><b>${esc(o.name)}${o.id===r.me?' (you)':''}</b><span class="mut">${esc(o.login)}</span></div>${o.role==='owner'?'<span class="chip m">Owner</span>':owner?`<button class="btn ghost sm" data-reset="${o.id}" data-name="${esc(o.name)}" data-login="${esc(o.login)}">Reset</button><button class="btn ghost sm" style="color:var(--bad)" data-rm="${o.id}" data-name="${esc(o.name)}">Remove</button>`:'<span class="chip">Organiser</span>'}</div>`).join('')}</div>
+  ${owner?`<h2>Add organiser</h2><label class="f">Name</label><input class="in" id="on" placeholder="e.g. Bilal Ahmad"><label class="f">Email (their login)</label><input class="in" id="oe" type="email" placeholder="name@example.com">
+  <button class="btn full" style="margin-top:14px" id="oadd">+ Add organiser</button>`:''}`,bg=>{
+    const q_=x=>bg.querySelector(x);
+    const add=q_('#oadd');if(add)add.onclick=async()=>{const name=q_('#on').value.trim(),email=q_('#oe').value.trim().toLowerCase(),pw=tempPw();add.disabled=true;
+      try{await Chit.rpc('chit_org_add_organiser',{p_token:token,p_name:name,p_login:email,p_password:pw});bg.remove();
+        sheet(`<h3>${esc(name)} added</h3><p class="mut">Their temporary password is <b style="color:var(--tx)">${esc(pw)}</b>. It's stored securely and can't be shown again — send it now.</p><a class="btn wa full" style="margin-top:14px" target="_blank" rel="noopener" href="${waShare(orgLoginMsg(name,email,pw))}">Send login on WhatsApp</a><button class="btn ghost full" style="margin-top:8px" data-close>Done</button>`)}
+      catch(e){add.disabled=false;toast(Chit.errText(e))}};
+    bg.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{bg.remove();ask('Remove '+b.dataset.name+' as organiser?',async()=>{try{await Chit.rpc('chit_org_remove_organiser',{p_token:token,p_id:b.dataset.rm});toast('Removed — they are logged out everywhere');openOrganisers()}catch(e){toast(Chit.errText(e))}},'Remove')});
+    bg.querySelectorAll('[data-reset]').forEach(b=>b.onclick=()=>{bg.remove();ask('Reset password for '+b.dataset.name+'?',async()=>{const pw=tempPw();try{await Chit.rpc('chit_org_reset_organiser',{p_token:token,p_id:b.dataset.reset,p_password:pw});
+      sheet(`<h3>New password for ${esc(b.dataset.name)}</h3><p class="mut">Temporary password: <b style="color:var(--tx)">${esc(pw)}</b>. They've been logged out everywhere.</p><a class="btn wa full" style="margin-top:14px" target="_blank" rel="noopener" href="${waShare(orgLoginMsg(b.dataset.name,b.dataset.login,pw))}">Send on WhatsApp</a><button class="btn ghost full" style="margin-top:8px" data-close>Done</button>`)}catch(e){toast(Chit.errText(e))}},'Reset','A new temporary password is created and they are logged out.')});
+  });
+}
 /* ---------- router ---------- */
 function render(){
   clearInterval(timer);

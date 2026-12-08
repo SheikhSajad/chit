@@ -1,5 +1,5 @@
 // Network-first; cache only the app shell. API calls (supabase.co) are never cached.
-const C='ibnchit-v3';
+const C='ibnchit-v4';
 const SHELL=['./','index.html','manifest.json','icon.svg','chit-core.js','lib/supabase.js'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(SHELL)));self.skipWaiting()});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
