@@ -365,7 +365,7 @@ function More(){
   <button class="btn full" style="margin-top:12px" id="savep">Save plan</button></div>
   <div class="card list">
   <a class="item tap" style="text-decoration:none;color:inherit" target="_blank" rel="noopener" href="${waShare('IBN Chit Fund member app: '+MEMBER_APP)}"><span style="font-size:20px">🔗</span><div class="grow"><b>Share member app link</b><span class="mut">${MEMBER_APP.replace('https://','')}</span></div></a>
-  <div class="item tap" data-install="IBN Chit"><span style="font-size:20px">📲</span><div class="grow"><b>Add to Home Screen</b><span class="mut">Open the organiser app like a normal app</span></div></div>
+  <button type="button" class="item tap" onclick="Chit.install.open('IBN Chit')" style="width:100%;border:0;background:none;text-align:left;font:inherit;color:inherit;cursor:pointer"><span style="font-size:20px">📲</span><div class="grow"><b>Add to Home Screen</b><span class="mut">Open the organiser app like a normal app</span></div></button>
   <div class="item tap" id="orgs"><span style="font-size:20px">🧑‍💼</span><div class="grow"><b>Organisers</b><span class="mut">Who can log in to this organiser app</span></div></div>
   <div class="item tap" id="pw"><span style="font-size:20px">🔑</span><div class="grow"><b>Change password</b><span class="mut">For this organiser login</span></div></div>
   <div class="item tap" id="out"><span style="font-size:20px">🚪</span><div class="grow"><b>Log out</b></div></div></div>
