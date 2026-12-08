@@ -99,6 +99,8 @@ textarea.in{min-height:150px;font-size:14px}
 .demo{background:#e6e7fb;color:#2b2f8f;font-size:12px;padding:8px 12px;border-radius:12px;margin-bottom:12px;text-align:center}
 .search{margin-bottom:10px}
 .chk{display:flex;gap:10px;align-items:flex-start;font-size:13px;color:var(--mut);margin-top:10px;cursor:pointer}.chk input{width:20px;height:20px;margin-top:1px;accent-color:var(--m);flex-shrink:0}
+.chitsw{display:flex;align-items:center;gap:8px;width:100%;border:1px solid var(--ln);background:var(--sf);border-radius:14px;padding:10px 12px;margin:-2px 0 12px;font:700 14px 'Plus Jakarta Sans',system-ui,sans-serif;color:var(--tx);cursor:pointer;text-align:left}.chitsw span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.chitsw i{font-style:normal;color:var(--mut);font-size:12px;font-weight:600}
+.chitrow{width:100%;border:0;background:none;text-align:left;font:inherit;color:inherit;cursor:pointer}.chitrow.on{background:#f4f5ff;border-radius:12px;padding-left:8px;padding-right:8px}
 .livedot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#ff3b30;margin-right:6px;animation:blink 1.2s infinite}
 @keyframes blink{50%{opacity:.25}}
 .livecard{background:linear-gradient(140deg,#c4234b,#ff5a5f);color:#fff;border:0;text-decoration:none;display:block}
@@ -139,7 +141,7 @@ function toast(t){const e=document.createElement('div');e.className='toast';e.te
 function sheet(html,onMount){const bg=document.createElement('div');bg.className='sheet-bg';bg.innerHTML=`<div class="sheet">${html}</div>`;bg.onclick=e=>{if(e.target===bg||e.target.dataset.close!==undefined)bg.remove()};document.body.appendChild(bg);onMount&&onMount(bg);return bg}
 function ask(msg,yes,label='Yes',sub=''){sheet(`<h3>${esc(msg)}</h3>${sub?`<p class="mut" style="margin:-4px 0 10px">${sub}</p>`:''}<div class="row" style="gap:8px;margin-top:8px"><button class="btn ghost" style="flex:1" data-x>Cancel</button><button class="btn" style="flex:1" data-y>${label}</button></div>`,bg=>{bg.querySelector('[data-x]').onclick=()=>bg.remove();bg.querySelector('[data-y]').onclick=()=>{bg.remove();yes()}})}
 const av=n=>{const[c,t]=avc(n);return `<div class="av" style="background:${c};color:${t}">${esc(ini(n))}</div>`};
-const hdr=t=>`<header class="top"><div class="logo">IBN</div><h1>${t}</h1></header>`;
+const hdr=t=>`<header class="top"><div class="logo">IBN</div><h1>${t}</h1></header>`+(S&&S.chit?`<button type="button" class="chitsw" onclick="openChits()">📁 <span>${esc(S.chit.name)}</span><i>${CH.length>1?CH.length+' chits':'Chits'} ▾</i></button>`:'');
 const waLink=(phone,msg)=>'https://wa.me/91'+String(phone).replace(/\D/g,'').slice(-10)+'?text='+encodeURIComponent(msg);
 const waShare=msg=>'https://wa.me/?text='+encodeURIComponent(msg);
 function confetti(){const c=['#ff7a59','#2b2f8f','#1f7a8c','#ffd2c4','#4549c4'];for(let i=0;i<60;i++){const e=document.createElement('div');e.className='confetti';e.style.left=Math.random()*100+'vw';e.style.background=c[i%5];e.style.animationDuration=(1.6+Math.random()*1.6)+'s';document.body.appendChild(e);setTimeout(()=>e.remove(),3400)}}
@@ -147,8 +149,10 @@ const MEMBER_APP='https://chitmember.sbnapps.com';
 
 /* ---------- session + state ---------- */
 let token=null;try{token=localStorage.getItem('ibn_o_token')}catch(e){}
-let S=null,PAY=new Set(),busy=false;
-const P=()=>S.plan;
+let S=null,PAY=new Set(),busy=false,CH=[],ORG='';
+let CID=null;try{CID=localStorage.getItem('ibn_o_chit')}catch(e){}
+const saveCID=()=>{try{localStorage.setItem('ibn_o_chit',CID)}catch(e){}};
+const P=()=>S.chit;
 const EV=()=>P().months*P().dates.length;
 const pot=()=>P().monthly*S.members.length;
 const wpm=()=>P().dates.length*P().per_draw;
@@ -166,9 +170,13 @@ const wonAt=id=>{const d=S.draws.find(d=>d.winners.some(w=>w.id===id));return d?
 const isLive=()=>S.live.phase!=='idle';
 const kycChip=x=>({verified:'<span class="chip ok">🪪 ✓</span>',pending:'<span class="chip gold">🪪 Pending</span>',missing:'<span class="chip bad">🪪 Missing</span>'})[x.kyc_status];
 
-async function load(){const t0=Date.now();const s=await Chit.rpc('chit_org_state',{p_token:token});Chit.syncTime(s.server_now,t0,Date.now());S=s;PAY=new Set(S.payments.map(([m,mo])=>m+':'+mo));return S}
+async function load(){const l=await Chit.rpc('chit_org_chits',{p_token:token});CH=l.chits;ORG=l.organiser;
+  if(!CH.length){S={none:true};return S}
+  if(!CH.some(c=>c.id===CID)){CID=(CH.find(c=>c.live!=='idle')||CH[0]).id;saveCID()}
+  const t0=Date.now();const s=await Chit.rpc('chit_org_state',{p_token:token,p_chit:CID});Chit.syncTime(s.server_now,t0,Date.now());S=s;PAY=new Set(S.payments.map(([m,mo])=>m+':'+mo));return S}
+const actc=(fn,args,msg)=>act(fn,{p_chit:CID,...args},msg);
 const sig=x=>x?JSON.stringify({...x,server_now:0}):'';
-async function refresh(){if(!token||busy)return;busy=true;try{const before=sig(S);await load();connect();if(!before||(sig(S)!==before&&!document.querySelector('.sheet-bg')))render()}catch(e){if(e.message==='SESSION_EXPIRED')logout(true)}finally{busy=false}}
+async function refresh(){if(!token||busy)return;busy=true;try{const before=sig(S)+CH.length;await load();connect();if(!S||S.none||!before||(sig(S)+CH.length!==before&&!document.querySelector('.sheet-bg')))render()}catch(e){if(e.message==='SESSION_EXPIRED')logout(true)}finally{busy=false}}
 async function act(fn,args,okMsg){try{const r=await Chit.rpc(fn,{p_token:token,...args});await load();render();if(okMsg)toast(okMsg);return r}catch(e){toast(Chit.errText(e));if(e.message==='SESSION_EXPIRED')logout(true);throw e}}
 function logout(expired){if(token)Chit.rpc('chit_logout',{p_token:token}).catch(()=>{});try{localStorage.removeItem('ibn_o_token')}catch(e){}token=null;S=null;stopMic();if(chan){chan.close();chan=null}if(expired)toast('Please log in again');render()}
 
@@ -176,7 +184,8 @@ function logout(expired){if(token)Chit.rpc('chit_logout',{p_token:token}).catch(
 let chan=null,bc=null,mic=null,rec=null,chunks=[],recMime='',viewers=0;
 let LV={t0:0,events:[]};try{LV=JSON.parse(sessionStorage.getItem('ibn_lv'))||LV}catch(e){}
 const saveLV=()=>{try{sessionStorage.setItem('ibn_lv',JSON.stringify(LV))}catch(e){}};
-function connect(){if(chan||!S)return;
+let chanName='';
+function connect(){if(!S||S.none)return;if(chan&&chanName===P().live_channel)return;if(chan){if(bc)return;chan.close();chan=null}chanName=P().live_channel;
   chan=Chit.channel(P().live_channel,{presenceKey:'organiser',presenceData:{who:'organiser'},onPoke:()=>{},onSignal:s=>bc&&bc.handle(s),
     onPresence:st=>{viewers=Object.values(st).flat().filter(p=>p.who==='member').length;const v=$('#viewers');if(v)v.textContent=viewers}});
 }
@@ -211,7 +220,7 @@ function Home(){
   const k=nextK(),d=k!==null?evDate(k):null,m=curMonth(),pc=paidCount(m),n=S.members.length;
   const recent=S.draws.slice(-2).reverse();
   const kv=S.members.filter(x=>x.kyc_status==='verified').length,kp=S.members.filter(x=>x.kyc_status==='pending').length;
-  return hdr('IBN Chit Fund')+Chit.install.banner('org','IBN Chit')+(n===0?`<div class="card" style="border-color:#c9cbf0;background:#f4f5ff"><b style="font-size:16px">👋 Start by adding your members</b><p class="mut" style="margin:6px 0 12px">Add each member with their WhatsApp number. The app gives each one a PIN and lets you send their login on WhatsApp. You can also paste the whole list at once.</p><div class="row" style="gap:8px"><a class="btn" style="flex:1" href="#/members?add">+ Add member</a><a class="btn ghost" style="flex:1" href="#/members?import">⬆ Import list</a></div></div>`:'')+
+  return hdr(esc(P().name))+Chit.install.banner('org','IBN Chit')+(n===0?`<div class="card" style="border-color:#c9cbf0;background:#f4f5ff"><b style="font-size:16px">👋 Start by adding your members</b><p class="mut" style="margin:6px 0 12px">Add each member with their WhatsApp number. The app gives each one a PIN and lets you send their login on WhatsApp. You can also paste the whole list at once. People already in another chit keep their PIN.</p><div class="row" style="gap:8px"><a class="btn" style="flex:1" href="#/members?add">+ Add member</a><a class="btn ghost" style="flex:1" href="#/members?import">⬆ Import list</a></div></div>`:'')+
   (isLive()?`<a class="card livecard" href="#/draw"><div class="row between"><b><span class="livedot"></span>Live draw room is open</b><span class="chip" style="background:rgba(255,255,255,.2);color:#fff">Go ›</span></div><p style="margin-top:6px;font-size:14px">Draw ${S.live.k+1} · ${S.live.winners.length}/${P().per_draw} winners drawn</p></a>`:'')+
   (d?`<div class="card hero"><div class="lbl">Next draw · ${k+1} of ${EV()}</div><div class="big">${fmtD(d)}</div><div style="font-size:13px;opacity:.9">🕔 ${fmtT(d)} · ${P().per_draw} winners × ${inr(payout())}</div>
   <div class="countdown" id="cd">${cdHtml(d-Chit.now())}</div>
@@ -245,12 +254,13 @@ function bindMembers(){
   $('#kycsort').onclick=()=>{mfilter=mfilter==='kyc'?'':'kyc';mtab='list';render()};
   const s=$('#srch');s.oninput=()=>{q=s.value;clearTimeout(window._qs);window._qs=setTimeout(()=>{render();const i=$('#srch');i.focus();i.setSelectionRange(q.length,q.length)},300)};
   document.querySelectorAll('[data-edit]').forEach(el=>el.onclick=()=>editMember(el.dataset.edit));
-  document.querySelectorAll('[data-pay]').forEach(el=>el.onclick=async()=>{el.disabled=true;try{await act('chit_org_toggle_pay',{p_member:el.dataset.pay,p_month:pm})}catch(e){}});
+  document.querySelectorAll('[data-pay]').forEach(el=>el.onclick=async()=>{el.disabled=true;try{await actc('chit_org_toggle_pay',{p_member:el.dataset.pay,p_month:pm})}catch(e){}});
   const a=$('#add');if(a)a.onclick=()=>editMember();const i=$('#imp');if(i)i.onclick=importMembers;
   const pp=$('#pmp');if(pp)pp.onclick=()=>{pm--;render()};const pn=$('#pmn');if(pn)pn.onclick=()=>{pm++;render()};
 }
 const randPin=()=>String(1000+crypto.getRandomValues(new Uint16Array(1))[0]%9000);
-const loginMsg=(x,pin)=>`Assalamu Alaikum ${x.name.split(' ')[0]} sahib,\n\nYour *IBN Chit Fund* member app is ready:\n${MEMBER_APP}\n\nLogin: +91 ${x.phone}\nPIN: *${pin}*\n\nScan your Aadhaar QR once to complete registration. Live draws on the ${P().dates.map(ord).join(' & ')} at ${fmtT(evDate(0))} are shown in the app.`;
+const addedMsg=name=>`Assalamu Alaikum ${name.split(' ')[0]} sahib,\n\nYou've been added to *${P().name}* (${inr(P().monthly)}/month, ${P().months} months).\n\nIt's now in your member app — log in with your usual number and PIN:\n${MEMBER_APP}`;
+const loginMsg=(x,pin)=>`Assalamu Alaikum ${x.name.split(' ')[0]} sahib,\n\nYou've been added to *${P().name}*. Your member app is ready:\n${MEMBER_APP}\n\nLogin: +91 ${x.phone}\nPIN: *${pin}*\n\nScan your Aadhaar QR once to complete registration. Live draws on the ${P().dates.map(ord).join(' & ')} at ${fmtT(evDate(0))} are shown in the app.`;
 function editMember(id){
   const x=id?S.members.find(m=>m.id===id):null,w=x?wonAt(x.id):-1;
   const kycBlock=x?`<div class="card" style="background:var(--sf2);border:0;padding:12px;margin:0 0 4px"><div class="row between"><b>🪪 Aadhaar</b>${kycChip(x)}</div>
@@ -261,31 +271,33 @@ function editMember(id){
     ${x.kyc_method==='photo'&&x.kyc_photos?`<button class="btn ghost sm full" style="margin-top:10px" id="kph">View Aadhaar photos</button><div class="photos" id="kimgs"></div>`:''}
     ${x.kyc_status==='pending'?`<div class="row" style="gap:8px;margin-top:10px"><button class="btn green sm" style="flex:1" id="kv">✓ Mark verified</button><button class="btn ghost sm" style="flex:1;color:var(--bad);background:#fff" id="kr">Reject</button></div>`:''}`}</div>`:'';
   sheet(`<h3>${x?'Edit member':'Add member'}</h3>${w>=0?`<div class="chip gold" style="margin-bottom:8px">🏆 Won draw ${w+1}</div>`:''}${kycBlock}
+  ${x&&x.other_chits?`<p class="mut" style="margin:6px 0 0">Also in ${x.other_chits} other chit${x.other_chits>1?'s':''} — name, phone, PIN and Aadhaar are shared.</p>`:''}
   <label class="f">Full name</label><input class="in" id="mn" value="${esc(x?.name||'')}" placeholder="e.g. Ghulam Nabi Bhat">
   <label class="f">WhatsApp number</label><input class="in" id="mp" inputmode="tel" value="${esc(x?.phone||'')}" placeholder="10-digit mobile">
   <label class="f">${x?'New login PIN (leave empty to keep current)':'Login PIN for the member app'}</label><input class="in" id="mpin" inputmode="numeric" maxlength="6" value="${x?'':randPin()}" placeholder="${x?'Only if they forgot it':'4–6 digits'}">
   ${x?.locked?'<p class="mut" style="color:var(--bad);margin-top:6px">Locked after wrong PINs — set a new PIN to unlock.</p>':''}
-  <button class="btn full" style="margin-top:16px" id="ms">Save</button>${x&&w<0?`<button class="btn ghost full" style="margin-top:8px;color:var(--bad)" id="md">Remove member</button>`:''}`,bg=>{
+  <button class="btn full" style="margin-top:16px" id="ms">Save</button>${x&&w<0?`<button class="btn ghost full" style="margin-top:8px;color:var(--bad)" id="md">Remove from this chit</button>`:''}`,bg=>{
   const q_=s=>bg.querySelector(s);
   q_('#ms').onclick=async()=>{const n=q_('#mn').value.trim(),p=q_('#mp').value.replace(/\D/g,'').slice(-10),pin=q_('#mpin').value.trim()||null;q_('#ms').disabled=true;
-    try{await act('chit_org_save_member',{p_id:x?.id||null,p_name:n,p_phone:p,p_pin:pin},x?'Saved':'Member added');bg.remove();
-      if(pin){const m={name:n,phone:p};sheet(`<h3>Send login to ${esc(n.split(' ')[0])}</h3><p class="mut">Share the member app link and PIN <b>${esc(pin)}</b> on WhatsApp. The PIN is stored securely and can't be shown again.</p><a class="btn wa full" style="margin-top:14px" target="_blank" rel="noopener" href="${waLink(p,loginMsg(m,pin))}">Send on WhatsApp</a><button class="btn ghost full" style="margin-top:8px" data-close>Done</button>`)}}
+    try{const res=await actc('chit_org_save_member',{p_id:x?.id||null,p_name:n,p_phone:p,p_pin:pin},x?'Saved':'Member added');bg.remove();
+      if(!x&&res&&res.existing){sheet(`<h3>${esc(res.name)} is already registered</h3><p class="mut">They're in another chit, so they keep their current PIN and Aadhaar. This chit now appears in their app — let them know on WhatsApp.</p><a class="btn wa full" style="margin-top:14px" target="_blank" rel="noopener" href="${waLink(p,addedMsg(res.name))}">Send on WhatsApp</a><button class="btn ghost full" style="margin-top:8px" data-close>Done</button>`)}
+      else if(pin){const m={name:n,phone:p};sheet(`<h3>Send login to ${esc(n.split(' ')[0])}</h3><p class="mut">Share the member app link and PIN <b>${esc(pin)}</b> on WhatsApp. The PIN is stored securely and can't be shown again.</p><a class="btn wa full" style="margin-top:14px" target="_blank" rel="noopener" href="${waLink(p,loginMsg(m,pin))}">Send on WhatsApp</a><button class="btn ghost full" style="margin-top:8px" data-close>Done</button>`)}}
     catch(e){q_('#ms').disabled=false}};
   const kv=q_('#kv'),kr=q_('#kr'),del=q_('#md'),kph=q_('#kph');
   if(kv)kv.onclick=async()=>{await act('chit_org_set_kyc',{p_id:x.id,p_status:'verified'},'Aadhaar verified for '+x.name);bg.remove()};
   if(kr)kr.onclick=async()=>{await act('chit_org_set_kyc',{p_id:x.id,p_status:'missing'},x.name+' will be asked to upload again');bg.remove()};
   if(kph)kph.onclick=async()=>{kph.textContent='Loading…';try{const r=await Chit.fn('kyc_photo_urls',{token,member:x.id});q_('#kimgs').innerHTML=r.urls.map(u=>`<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="Aadhaar photo"></a>`).join('');kph.remove()}catch(e){kph.textContent='View Aadhaar photos';toast(Chit.errText(e))}};
-  if(del)del.onclick=()=>{bg.remove();ask('Remove '+x.name+'?',()=>act('chit_org_delete_member',{p_id:x.id},'Removed'),'Remove')};
+  if(del)del.onclick=()=>{bg.remove();ask('Remove '+x.name+'?',()=>actc('chit_org_remove_member',{p_id:x.id},'Removed from this chit'),'Remove')};
   })}
 function sendLogins(rows){sheet(`<h3>Send logins (${rows.length})</h3><p class="mut" style="margin:-4px 0 8px">Each member has their own PIN. Tap <b>Send</b> to WhatsApp each person their app link and PIN. These PINs are only shown now — send them before closing.</p>
-  <div class="list">${rows.map((r,i)=>`<div class="item">${av(r.name)}<div class="grow"><b>${esc(r.name)}</b><span class="mut">+91 ${esc(r.phone)} · PIN ${esc(r.pin)}</span></div><a class="btn wa sm" data-sent="${i}" target="_blank" rel="noopener" href="${waLink(r.phone,loginMsg(r,r.pin))}">Send</a></div>`).join('')}</div>
+  <div class="list">${rows.map((r,i)=>`<div class="item">${av(r.name)}<div class="grow"><b>${esc(r.name)}</b><span class="mut">+91 ${esc(r.phone)} · ${r.isNew===false?'already registered — uses their PIN':'PIN '+esc(r.pin)}</span></div><a class="btn wa sm" data-sent="${i}" target="_blank" rel="noopener" href="${waLink(r.phone,r.isNew===false?addedMsg(r.name):loginMsg(r,r.pin))}">Send</a></div>`).join('')}</div>
   <button class="btn ghost full" style="margin-top:12px" id="cpy">Copy all PINs</button><button class="btn full" style="margin-top:8px" data-close>Done</button>`,bg=>{
   bg.querySelectorAll('[data-sent]').forEach(a=>a.addEventListener('click',()=>{a.textContent='Sent ✓';a.classList.remove('wa');a.classList.add('ghost')}));
-  bg.querySelector('#cpy').onclick=()=>{navigator.clipboard.writeText(rows.map(r=>`${r.name}\t${r.phone}\t${r.pin}`).join('\n')).then(()=>toast('Copied — keep it private')).catch(()=>toast('Copy not allowed here'))}})}
-function importMembers(){sheet(`<h3>Import members</h3><p class="mut">Paste one member per line as <b>Name, phone</b>. Each member gets their own random PIN, and you can send everyone their login on WhatsApp right after. This replaces the whole list and only works before the first draw.</p><textarea class="in" id="il" style="margin-top:10px;min-height:160px;font-size:14px" placeholder="Ghulam Nabi Bhat, 9906012345&#10;Abdul Rashid Mir, 7006012345, 4821"></textarea><button class="btn full" style="margin-top:12px" id="ig">Replace member list</button>`,bg=>{
+  bg.querySelector('#cpy').onclick=()=>{navigator.clipboard.writeText(rows.filter(r=>r.isNew!==false).map(r=>`${r.name}\t${r.phone}\t${r.pin}`).join('\n')).then(()=>toast('Copied — keep it private')).catch(()=>toast('Copy not allowed here'))}})}
+function importMembers(){sheet(`<h3>Import members</h3><p class="mut">Paste one member per line as <b>Name, phone</b>. Each member gets their own random PIN, and you can send everyone their login on WhatsApp right after. This replaces this chit's list and only works before its first draw. People already registered in another chit keep their PIN.</p><textarea class="in" id="il" style="margin-top:10px;min-height:160px;font-size:14px" placeholder="Ghulam Nabi Bhat, 9906012345&#10;Abdul Rashid Mir, 7006012345, 4821"></textarea><button class="btn full" style="margin-top:12px" id="ig">Replace member list</button>`,bg=>{
   bg.querySelector('#ig').onclick=()=>{const rows=bg.querySelector('#il').value.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const parts=l.split(/[,;|\t]/).map(s=>s.trim());const ph=(parts.find(p=>/^\+?[\d\s-]{10,}$/.test(p))||'').replace(/\D/g,'').slice(-10);const pin=parts.find(p=>/^\d{4,6}$/.test(p))||'';return {name:parts[0],phone:ph,pin:pin||randPin()}}).filter(r=>r.name&&r.phone.length===10);
     if(!rows.length)return toast('Nothing to import — check the format');
-    const go=async()=>{try{const n=await act('chit_org_import',{p_rows:rows});bg.remove();toast(n+' members imported');sendLogins(rows)}catch(e){}};S.members.length?ask('Replace all '+S.members.length+' members with '+rows.length+'?',go,'Replace','Payments and Aadhaar records of the current list will be removed.'):go()}})}
+    const go=async()=>{try{const res=await actc('chit_org_import',{p_rows:rows});bg.remove();const isNew=new Map(res.map(x=>[x.phone,x.new]));const added=rows.filter(r=>isNew.has(r.phone)).map(r=>({...r,isNew:isNew.get(r.phone)}));toast(added.length+' members imported');sendLogins(added)}catch(e){}};S.members.length?ask('Replace all '+S.members.length+' members with '+rows.length+'?',go,'Replace','Payments and Aadhaar records of the current list will be removed.'):go()}})}
 
 /* ---------- live draw console ---------- */
 let spinStop=null,liveTick=null;
@@ -321,30 +333,30 @@ function bindDraw(){
   const o=$('#open');if(o)o.onclick=async()=>{o.disabled=true;const useMic=$('#useMic').checked;
     try{if(useMic){try{await startMic()}catch(e){toast('Microphone blocked — opening without audio');}}
       LV={t0:Date.now(),events:[{t:0,e:'open'}]};saveLV();
-      await act('chit_org_live_open',{p_audio:!!bc});poke();toast('Live room is open — members can join now')}catch(e){stopMic();o.disabled=false}};
+      await actc('chit_org_live_open',{p_audio:!!bc});poke();toast('Live room is open — members can join now')}catch(e){stopMic();o.disabled=false}};
   const sp=$('#spin');if(sp)sp.onclick=async()=>{sp.disabled=true;
-    try{const before=S.live.winners.length;await act('chit_org_live_spin',{});poke();const w=S.live.winners[before];if(w){LV.events.push({t:Date.now()-LV.t0,e:'spin',w:w.id});saveLV()}}catch(e){}};
+    try{const before=S.live.winners.length;await actc('chit_org_live_spin',{});poke();const w=S.live.winners[before];if(w){LV.events.push({t:Date.now()-LV.t0,e:'spin',w:w.id});saveLV()}}catch(e){}};
   const fin=$('#fin');if(fin)fin.onclick=async()=>{fin.disabled=true;fin.textContent='Publishing…';
-    try{const k=S.live.k;const blob=await stopRec();
-      await act('chit_org_live_finish',{p_timeline:{events:LV.events,audio:!!blob}});poke();
+    try{const k=S.live.k,cid=CID;const blob=await stopRec();
+      await actc('chit_org_live_finish',{p_timeline:{events:LV.events,audio:!!blob}});poke();
       stopMic();LV={t0:0,events:[]};saveLV();
-      if(blob&&blob.size>1000){toast('Result published — uploading recording…');try{await Chit.fn('upload_audio',{token,k,audio:await blobToDataUrl(blob)});await load();render();poke();toast('Recording saved for the replay')}catch(e){toast('Recording upload failed: '+Chit.errText(e))}}
+      if(blob&&blob.size>1000){toast('Result published — uploading recording…');try{await Chit.fn('upload_audio',{token,chit:cid,k,audio:await blobToDataUrl(blob)});await load();render();poke();toast('Recording saved for the replay')}catch(e){toast('Recording upload failed: '+Chit.errText(e))}}
       else toast('Result published');
       const d=S.draws.find(x=>x.k===k);if(d)sheet(`<h3>🎉 Draw ${k+1} published</h3>${d.winners.map(w=>`<div class="win" style="margin-top:8px">${av(w.name)}<div class="grow"><b>${esc(w.name)}</b></div><b class="num">${inr(payout())}</b></div>`).join('')}<a class="btn wa full" style="margin-top:14px" target="_blank" rel="noopener" href="${waShare(resultMsg(d))}">Share result on WhatsApp</a><button class="btn ghost full" style="margin-top:8px" data-close>Done</button>`)}
     catch(e){fin.disabled=false;fin.textContent='✅ Publish result & close room'}};
-  const c=$('#cancel');if(c)c.onclick=()=>ask('Close the live room?',async()=>{await stopRec();stopMic();LV={t0:0,events:[]};saveLV();await act('chit_org_live_cancel',{});poke()},'Close room','No winners have been drawn, so nothing is lost.');
+  const c=$('#cancel');if(c)c.onclick=()=>ask('Close the live room?',async()=>{await stopRec();stopMic();LV={t0:0,events:[]};saveLV();await actc('chit_org_live_cancel',{});poke()},'Close room','No winners have been drawn, so nothing is lost.');
   const rm=$('#remic');if(rm)rm.onclick=async()=>{try{await startMic();if(!LV.t0){LV={t0:Date.now(),events:[{t:0,e:'open'}]};saveLV()}render();toast('Mic is live')}catch(e){toast('Microphone blocked')}};
-  const mo=$('#micoff');if(mo)mo.onclick=async()=>{stopMic();await act('chit_org_live_audio',{p_on:false});poke()};
+  const mo=$('#micoff');if(mo)mo.onclick=async()=>{stopMic();await actc('chit_org_live_audio',{p_on:false});poke()};
   if(isLive()){const v=Chit.liveView(S.live);if(v.spinning){spinStop=Chit.spinNames($('#dname'),S.pool.concat(S.live.winners.map(w=>w.name)));liveTick=setTimeout(()=>{if(location.hash.startsWith('#/draw')){render();confetti()}},v.left+50)}}
 }
-function resultMsg(d){return `🎉 *IBN Chit Fund — Draw ${d.k+1} result*\n${fmtD(evDate(d.k))}\n\n${d.winners.map((w,i)=>`${i+1}. *${w.name}* — ${inr(payout())}`).join('\n')}\n\nMubarak! Watch the replay in the member app: ${MEMBER_APP}`}
+function resultMsg(d){return `🎉 *${P().name} — Draw ${d.k+1} result*\n${fmtD(evDate(d.k))}\n\n${d.winners.map((w,i)=>`${i+1}. *${w.name}* — ${inr(payout())}`).join('\n')}\n\nMubarak! Watch the replay in the member app: ${MEMBER_APP}`}
 
 /* ---------- reminders ---------- */
-function dueMsg(x){const m=curMonth(),k=nextK(),d=k!==null?evDate(k):null;return `Assalamu Alaikum ${x.name.split(' ')[0]} sahib,\n\n*IBN Chit Fund* — your contribution of *${inr(P().monthly)}* for ${monthName(m)} is pending.\n\nNext draw: ${d?fmtD(d)+', '+fmtT(d):'—'} (live in the app).\nKindly pay before the draw. JazakAllah khair.`}
-function drawMsg(){const k=nextK(),d=evDate(k);return `📢 *IBN Chit Fund — Live draw*\n\nDraw ${k+1} of ${EV()} is on *${fmtD(d)} at ${fmtT(d)}*.\n${P().per_draw} members will each receive *${inr(payout())}*.\n\nWatch it live in the member app: ${MEMBER_APP}\nMonthly contribution: ${inr(P().monthly)} — please clear dues before the draw.`}
+function dueMsg(x){const m=curMonth(),k=nextK(),d=k!==null?evDate(k):null;return `Assalamu Alaikum ${x.name.split(' ')[0]} sahib,\n\n*${P().name}* — your contribution of *${inr(P().monthly)}* for ${monthName(m)} is pending.\n\nNext draw: ${d?fmtD(d)+', '+fmtT(d):'—'} (live in the app).\nKindly pay before the draw. JazakAllah khair.`}
+function drawMsg(){const k=nextK(),d=evDate(k);return `📢 *${P().name} — Live draw*\n\nDraw ${k+1} of ${EV()} is on *${fmtD(d)} at ${fmtT(d)}*.\n${P().per_draw} members will each receive *${inr(payout())}*.\n\nWatch it live in the member app: ${MEMBER_APP}\nMonthly contribution: ${inr(P().monthly)} — please clear dues before the draw.`}
 function ics(){const k=nextK();if(k===null)return;const p=n=>String(n).padStart(2,'0');const f=x=>x.getFullYear()+p(x.getMonth()+1)+p(x.getDate())+'T'+p(x.getHours())+p(x.getMinutes())+'00';
-  const ev=[];for(let i=k;i<EV();i++){const d=evDate(i),e=new Date(d.getTime()+36e5);ev.push('BEGIN:VEVENT','UID:ibn-draw-'+i+'@chit.sbnapps.com','DTSTAMP:'+f(new Date()),'DTSTART:'+f(d),'DTEND:'+f(e),'SUMMARY:IBN Chit Fund — Live draw '+(i+1),'DESCRIPTION:Open chit.sbnapps.com and start the live draw','BEGIN:VALARM','TRIGGER:-P1D','ACTION:DISPLAY','DESCRIPTION:IBN draw tomorrow','END:VALARM','BEGIN:VALARM','TRIGGER:-PT30M','ACTION:DISPLAY','DESCRIPTION:IBN live draw in 30 minutes','END:VALARM','END:VEVENT')}
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//SBNApps//IBN Chit//EN',...ev,'END:VCALENDAR'].join('\r\n')],{type:'text/calendar'}));a.download='IBN-Chit-draws.ics';a.click();toast('Calendar file saved — open it to add all draws')}
+  const ev=[];for(let i=k;i<EV();i++){const d=evDate(i),e=new Date(d.getTime()+36e5);ev.push('BEGIN:VEVENT','UID:ibn-'+CID+'-'+i+'@chit.sbnapps.com','DTSTAMP:'+f(new Date()),'DTSTART:'+f(d),'DTEND:'+f(e),'SUMMARY:'+P().name+' — Live draw '+(i+1),'DESCRIPTION:Open chit.sbnapps.com and start the live draw','BEGIN:VALARM','TRIGGER:-P1D','ACTION:DISPLAY','DESCRIPTION:IBN draw tomorrow','END:VALARM','BEGIN:VALARM','TRIGGER:-PT30M','ACTION:DISPLAY','DESCRIPTION:IBN live draw in 30 minutes','END:VALARM','END:VEVENT')}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//SBNApps//IBN Chit//EN',...ev,'END:VCALENDAR'].join('\r\n')],{type:'text/calendar'}));a.download=P().name.replace(/[^A-Za-z0-9]+/g,'-')+'-draws.ics';a.click();toast('Calendar file saved — open it to add all draws')}
 function remindAll(duesOnly){const u=unpaid(curMonth());
   sheet(`<h3>Remind members</h3>${duesOnly||nextK()===null?'':`<a class="btn wa full" target="_blank" rel="noopener" href="${waShare(drawMsg())}">📣 Post draw reminder to WhatsApp group</a><button class="btn ghost full" style="margin-top:8px" id="icsb">📅 Add all draws to my calendar</button>`}
   <h2>Pending dues (${u.length})</h2><div class="list">${u.map(x=>`<div class="item">${av(x.name)}<div class="grow"><b>${esc(x.name)}</b><span class="mut">${inr(P().monthly)}</span></div><a class="btn wa sm" target="_blank" rel="noopener" href="${waLink(x.phone,dueMsg(x))}">Send</a></div>`).join('')||'<div class="empty">Everyone has paid ✅</div>'}</div>`,bg=>{const b=bg.querySelector('#icsb');if(b)b.onclick=ics})}
@@ -356,20 +368,22 @@ function Reminders(){
   <div class="card"><div class="row between"><b>💰 Dues · ${monthName(m)}</b><span class="chip ${up.length?'bad':'ok'}">${up.length} pending</span></div><div class="mut" style="margin:4px 0 6px">${inr(up.length*P().monthly)} to collect before ${fmtD(d)}</div>
   <div class="list">${up.map(x=>`<div class="item">${av(x.name)}<div class="grow"><b>${esc(x.name)}</b><span class="mut">+91 ${esc(x.phone)}</span></div><a class="btn wa sm" target="_blank" rel="noopener" href="${waLink(x.phone,dueMsg(x))}">Remind</a></div>`).join('')||'<div class="empty">Everyone has paid ✅</div>'}</div></div>
   ${missing.length?`<div class="card"><div class="row between"><b>🪪 Aadhaar not submitted</b><span class="chip bad">${missing.length}</span></div><p class="mut" style="margin:4px 0 6px">Remind them to open the member app and scan their Aadhaar QR.</p>
-  <div class="list">${missing.map(x=>`<div class="item">${av(x.name)}<div class="grow"><b>${esc(x.name)}</b></div><a class="btn wa sm" target="_blank" rel="noopener" href="${waLink(x.phone,`Assalamu Alaikum ${x.name.split(' ')[0]} sahib, please open the IBN Chit Fund member app (${MEMBER_APP}) and scan your Aadhaar QR to complete registration. JazakAllah khair.`)}">Remind</a></div>`).join('')}</div></div>`:''}`;
+  <div class="list">${missing.map(x=>`<div class="item">${av(x.name)}<div class="grow"><b>${esc(x.name)}</b></div><a class="btn wa sm" target="_blank" rel="noopener" href="${waLink(x.phone,`Assalamu Alaikum ${x.name.split(' ')[0]} sahib, please open the IBN member app (${MEMBER_APP}) and scan your Aadhaar QR to complete registration. JazakAllah khair.`)}">Remind</a></div>`).join('')}</div></div>`:''}`;
 }
 function More(){
   const sd=P().start_month.slice(0,7);
-  return hdr('Settings')+`<div class="card"><div class="row"><div class="logo" style="width:52px;height:52px;font-size:14px">IBN</div><div class="grow"><b style="font-size:17px">${esc(P().name)}</b><span class="mut">Logged in as ${esc(S.organiser)}</span></div></div></div>
-  <div class="card"><b>Plan</b>
+  return hdr('Settings')+`<div class="card"><div class="row"><div class="logo" style="width:52px;height:52px;font-size:14px">IBN</div><div class="grow"><b style="font-size:17px">${esc(P().name)}</b><span class="mut">Logged in as ${esc(ORG)} · ${CH.length} chit${CH.length>1?'s':''}</span></div></div></div>
+  <div class="card"><b>This chit</b>
+  <label class="f">Chit name</label><input class="in" id="s_n" value="${esc(P().name)}">
   <div class="grid2" style="margin:6px 0 0"><div><label class="f">Monthly ₹</label><input class="in" id="s_m" inputmode="numeric" value="${P().monthly}"></div><div><label class="f">Term (months)</label><input class="in" id="s_t" inputmode="numeric" value="${P().months}"></div>
   <div><label class="f">Draw dates</label><input class="in" id="s_d" value="${P().dates.join(', ')}"></div><div><label class="f">Winners per draw</label><input class="in" id="s_w" inputmode="numeric" value="${P().per_draw}"></div>
   <div><label class="f">Draw time</label><input class="in" id="s_h" type="time" value="${P().draw_time.slice(0,5)}"></div><div><label class="f">First month</label><input class="in" id="s_s" type="month" value="${sd}"></div>
   <div><label class="f">UPI ID for payments</label><input class="in" id="s_u" value="${esc(P().upi_id||'')}"></div><div><label class="f">Your WhatsApp (with 91)</label><input class="in" id="s_wa" inputmode="numeric" value="${esc(P().organiser_wa||'')}"></div></div>
   <p class="mut" style="margin-top:10px">${inr(payout())} per winner · ${wpm()} winners a month</p>
-  <button class="btn full" style="margin-top:12px" id="savep">Save plan</button></div>
+  <button class="btn full" style="margin-top:12px" id="savep">Save</button>
+  ${!S.draws.length&&!isLive()?`<button class="btn ghost full" style="margin-top:8px;color:var(--bad)" id="delc">Delete this chit</button>`:''}</div>
   <div class="card list">
-  <a class="item tap" style="text-decoration:none;color:inherit" target="_blank" rel="noopener" href="${waShare('IBN Chit Fund member app: '+MEMBER_APP)}"><span style="font-size:20px">🔗</span><div class="grow"><b>Share member app link</b><span class="mut">${MEMBER_APP.replace('https://','')}</span></div></a>
+  <a class="item tap" style="text-decoration:none;color:inherit" target="_blank" rel="noopener" href="${waShare(P().name+' — member app: '+MEMBER_APP)}"><span style="font-size:20px">🔗</span><div class="grow"><b>Share member app link</b><span class="mut">${MEMBER_APP.replace('https://','')}</span></div></a>
   <button type="button" class="item tap" onclick="Chit.install.open('IBN Chit')" style="width:100%;border:0;background:none;text-align:left;font:inherit;color:inherit;cursor:pointer"><span style="font-size:20px">📲</span><div class="grow"><b>Add to Home Screen</b><span class="mut">Open the organiser app like a normal app</span></div></button>
   <div class="item tap" id="orgs"><span style="font-size:20px">🧑‍💼</span><div class="grow"><b>Organisers</b><span class="mut">Who can log in to this organiser app</span></div></div>
   <div class="item tap" id="pw"><span style="font-size:20px">🔑</span><div class="grow"><b>Change password</b><span class="mut">For this organiser login</span></div></div>
@@ -378,7 +392,8 @@ function More(){
 }
 function bindMore(){
   $('#savep').onclick=()=>{const v=k=>$(k).value;const dates=[...new Set(v('#s_d').split(/[^\d]+/).map(Number).filter(n=>n>=1&&n<=28))].sort((a,b)=>a-b);if(!dates.length)return toast('Enter draw dates between 1 and 28');
-    act('chit_org_save_plan',{p:{monthly:+v('#s_m'),months:+v('#s_t'),dates,per_draw:+v('#s_w'),draw_time:v('#s_h'),start_month:v('#s_s')+'-01',upi_id:v('#s_u').trim(),organiser_wa:v('#s_wa').replace(/\D/g,'')}},'Plan saved').then(poke).catch(()=>{})};
+    actc('chit_org_save_plan',{p:{name:v('#s_n').trim(),monthly:+v('#s_m'),months:+v('#s_t'),dates,per_draw:+v('#s_w'),draw_time:v('#s_h'),start_month:v('#s_s')+'-01',upi_id:v('#s_u').trim(),organiser_wa:v('#s_wa').replace(/\D/g,'')}},'Saved').then(poke).catch(()=>{})};
+  const dc=$('#delc');if(dc)dc.onclick=()=>ask('Delete "'+P().name+'"?',async()=>{try{await Chit.rpc('chit_org_delete_chit',{p_token:token,p_chit:CID});CID=null;S=null;toast('Chit deleted');location.hash='#/';await load();connect();render()}catch(e){toast(Chit.errText(e))}},'Delete','Its members list and payments are removed. People who are in other chits stay there.');
   $('#out').onclick=()=>ask('Log out?',()=>logout(),'Log out');
   $('#orgs').onclick=openOrganisers;
   $('#pw').onclick=()=>sheet(`<h3>Change password</h3><label class="f">Current password</label><input class="in" type="password" id="po" autocomplete="current-password"><label class="f">New password (8+ characters)</label><input class="in" type="password" id="pn" autocomplete="new-password"><button class="btn full" style="margin-top:14px" id="pgo">Change password</button>`,bg=>{
@@ -406,11 +421,50 @@ async function openOrganisers(){
       sheet(`<h3>New password for ${esc(b.dataset.name)}</h3><p class="mut">Temporary password: <b style="color:var(--tx)">${esc(pw)}</b>. They've been logged out everywhere.</p><a class="btn wa full" style="margin-top:14px" target="_blank" rel="noopener" href="${waShare(orgLoginMsg(b.dataset.name,b.dataset.login,pw))}">Send on WhatsApp</a><button class="btn ghost full" style="margin-top:8px" data-close>Done</button>`)}catch(e){toast(Chit.errText(e))}},'Reset','A new temporary password is created and they are logged out.')});
   });
 }
+
+/* ---------- chits ---------- */
+const totalDraws=c=>c.months*c.dates.length;
+function openChits(){
+  sheet(`<h3>Chits</h3><div class="list">${CH.map(c=>`<button type="button" class="item chitrow ${c.id===CID?'on':''}" data-cid="${c.id}"><div class="ic" style="width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--sf2)">${c.live!=='idle'?'<span class="livedot" style="margin:0"></span>':'📁'}</div><div class="grow"><b>${esc(c.name)}</b><span class="mut">${c.members} members · ${inr(c.monthly)}/mo · ${c.draws_done}/${totalDraws(c)} draws</span></div>${c.id===CID?'<span class="chip m">Open</span>':''}</button>`).join('')}</div>
+  <button class="btn full" style="margin-top:12px" id="newc">+ New chit</button>`,bg=>{
+    bg.querySelectorAll('[data-cid]').forEach(b=>b.onclick=async()=>{if(b.dataset.cid===CID)return bg.remove();if(bc)return toast('Finish the live draw first');
+      bg.remove();CID=b.dataset.cid;saveCID();S=null;pm=null;q='';LV={t0:0,events:[]};saveLV();render()});
+    bg.querySelector('#newc').onclick=()=>{bg.remove();newChit()}});
+}
+window.openChits=openChits;
+function newChit(){
+  const base=S&&S.chit?S.chit:{monthly:5000,months:12,dates:[5,20],per_draw:2,draw_time:'17:00:00',upi_id:'',organiser_wa:''};
+  const nm=new Date();const ym=new Date(nm.getFullYear(),nm.getMonth()+1,1);const ymv=ym.getFullYear()+'-'+String(ym.getMonth()+1).padStart(2,'0');
+  sheet(`<h3>New chit</h3><p class="mut" style="margin:-4px 0 4px">Each chit has its own members, payments and draws. Members can be in several chits.</p>
+  <label class="f">Chit name</label><input class="in" id="n_n" placeholder="e.g. Friends Chit 2027">
+  <div class="grid2" style="margin:6px 0 0"><div><label class="f">Monthly ₹ per member</label><input class="in" id="n_m" inputmode="numeric" value="${base.monthly}"></div><div><label class="f">Term (months)</label><input class="in" id="n_t" inputmode="numeric" value="${base.months}"></div>
+  <div><label class="f">Draw dates</label><input class="in" id="n_d" value="${base.dates.join(', ')}"></div><div><label class="f">Winners per draw</label><input class="in" id="n_w" inputmode="numeric" value="${base.per_draw}"></div>
+  <div><label class="f">Draw time</label><input class="in" id="n_h" type="time" value="${base.draw_time.slice(0,5)}"></div><div><label class="f">First month</label><input class="in" id="n_s" type="month" value="${ymv}"></div>
+  <div><label class="f">UPI ID</label><input class="in" id="n_u" value="${esc(base.upi_id||'')}"></div><div><label class="f">Your WhatsApp (91…)</label><input class="in" id="n_wa" inputmode="numeric" value="${esc(base.organiser_wa||'')}"></div></div>
+  <p class="mut" id="n_calc" style="margin-top:10px"></p>
+  <button class="btn full" style="margin-top:12px" id="n_go">Create chit</button>`,bg=>{
+    const v=k=>bg.querySelector(k).value;
+    const calc=()=>{const ds=v('#n_d').split(/[^\d]+/).filter(Boolean).length||1,w=+v('#n_w')||1,mo=+v('#n_t')||1;const members=mo*ds*w;
+      bg.querySelector('#n_calc').innerHTML=`${ds*w} winners a month × ${mo} months = <b>${members} members</b> for everyone to win once · ${inr((+v('#n_m')||0)*members/(ds*w))} per winner`};
+    ['#n_m','#n_t','#n_d','#n_w'].forEach(k=>bg.querySelector(k).oninput=calc);calc();
+    bg.querySelector('#n_go').onclick=async()=>{const b=bg.querySelector('#n_go');const dates=[...new Set(v('#n_d').split(/[^\d]+/).map(Number).filter(n=>n>=1&&n<=28))].sort((a,b)=>a-b);
+      if(v('#n_n').trim().length<2)return toast('Give the chit a name');if(!dates.length)return toast('Enter draw dates between 1 and 28');
+      b.disabled=true;try{const id=await Chit.rpc('chit_org_create_chit',{p_token:token,p:{name:v('#n_n').trim(),monthly:+v('#n_m'),months:+v('#n_t'),dates,per_draw:+v('#n_w'),draw_time:v('#n_h'),start_month:v('#n_s')+'-01',upi_id:v('#n_u').trim(),organiser_wa:v('#n_wa').replace(/\D/g,'')}});
+        bg.remove();CID=id;saveCID();S=null;pm=null;q='';location.hash='#/';await load();connect();render();toast('Chit created — now add its members')}
+      catch(e){b.disabled=false;toast(Chit.errText(e))}}});
+}
+function NoChits(){return `<header class="top"><div class="logo">IBN</div><h1>Welcome${ORG?', '+esc(ORG.split(' ')[0]):''}</h1></header>
+  <div class="card" style="text-align:center;padding:26px 18px"><div style="font-size:48px">📁</div><b style="font-size:18px;display:block;margin-top:8px">Create your first chit</b>
+  <p class="mut" style="margin:6px 0 16px">Set the monthly amount, term and draw dates. Then add members — they can join several chits with one login.</p>
+  <button class="btn full" onclick="newChitGlobal()">+ New chit</button></div>
+  <button class="btn ghost full" id="out0">Log out</button>`}
+window.newChitGlobal=()=>newChit();
 /* ---------- router ---------- */
 function render(){
   clearInterval(timer);
   if(!token){$('#nav').hidden=true;$('#app').innerHTML=Login();bindLogin();return}
   if(!S){$('#app').innerHTML='<div class="spinner"></div>';refresh();return}
+  if(S.none){$('#nav').hidden=true;$('#app').innerHTML=NoChits();$('#out0').onclick=()=>logout();return}
   $('#nav').hidden=false;
   const h=location.hash.slice(1)||'/';const a=(h.split('/')[1]||'').split('?')[0];
   if(h.includes('?pay')){mtab='pay';history.replaceState(null,'','#/members')}
