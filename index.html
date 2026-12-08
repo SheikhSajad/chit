@@ -8,6 +8,11 @@
 <meta name="description" content="IBN Chit Fund organiser app — members, collections, Aadhaar checks and live draws.">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="IBN Chit">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -206,7 +211,7 @@ function Home(){
   const k=nextK(),d=k!==null?evDate(k):null,m=curMonth(),pc=paidCount(m),n=S.members.length;
   const recent=S.draws.slice(-2).reverse();
   const kv=S.members.filter(x=>x.kyc_status==='verified').length,kp=S.members.filter(x=>x.kyc_status==='pending').length;
-  return hdr('IBN Chit Fund')+
+  return hdr('IBN Chit Fund')+Chit.install.banner('org','IBN Chit')+
   (isLive()?`<a class="card livecard" href="#/draw"><div class="row between"><b><span class="livedot"></span>Live draw room is open</b><span class="chip" style="background:rgba(255,255,255,.2);color:#fff">Go ›</span></div><p style="margin-top:6px;font-size:14px">Draw ${S.live.k+1} · ${S.live.winners.length}/${P().per_draw} winners drawn</p></a>`:'')+
   (d?`<div class="card hero"><div class="lbl">Next draw · ${k+1} of ${EV()}</div><div class="big">${fmtD(d)}</div><div style="font-size:13px;opacity:.9">🕔 ${fmtT(d)} · ${P().per_draw} winners × ${inr(payout())}</div>
   <div class="countdown" id="cd">${cdHtml(d-Chit.now())}</div>
@@ -360,6 +365,7 @@ function More(){
   <button class="btn full" style="margin-top:12px" id="savep">Save plan</button></div>
   <div class="card list">
   <a class="item tap" style="text-decoration:none;color:inherit" target="_blank" rel="noopener" href="${waShare('IBN Chit Fund member app: '+MEMBER_APP)}"><span style="font-size:20px">🔗</span><div class="grow"><b>Share member app link</b><span class="mut">${MEMBER_APP.replace('https://','')}</span></div></a>
+  <div class="item tap" data-install="IBN Chit"><span style="font-size:20px">📲</span><div class="grow"><b>Add to Home Screen</b><span class="mut">Open the organiser app like a normal app</span></div></div>
   <div class="item tap" id="orgs"><span style="font-size:20px">🧑‍💼</span><div class="grow"><b>Organisers</b><span class="mut">Who can log in to this organiser app</span></div></div>
   <div class="item tap" id="pw"><span style="font-size:20px">🔑</span><div class="grow"><b>Change password</b><span class="mut">For this organiser login</span></div></div>
   <div class="item tap" id="out"><span style="font-size:20px">🚪</span><div class="grow"><b>Log out</b></div></div></div>
