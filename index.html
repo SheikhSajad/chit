@@ -152,7 +152,7 @@ const P=()=>S.plan;
 const EV=()=>P().months*P().dates.length;
 const pot=()=>P().monthly*S.members.length;
 const wpm=()=>P().dates.length*P().per_draw;
-const payout=()=>pot()/wpm();
+const payout=()=>S.members.length?pot()/wpm():P().monthly*48/wpm();
 const startD=()=>{const[y,m]=P().start_month.split('-').map(Number);return {y,m:m-1}};
 const evDate=k=>{const s=startD(),[h,mi]=P().draw_time.split(':').map(Number);return new Date(s.y,s.m+Math.floor(k/P().dates.length),P().dates[k%P().dates.length],h,mi)};
 const monthDate=m=>{const s=startD();return new Date(s.y,s.m+m,1)};
@@ -211,7 +211,7 @@ function Home(){
   const k=nextK(),d=k!==null?evDate(k):null,m=curMonth(),pc=paidCount(m),n=S.members.length;
   const recent=S.draws.slice(-2).reverse();
   const kv=S.members.filter(x=>x.kyc_status==='verified').length,kp=S.members.filter(x=>x.kyc_status==='pending').length;
-  return hdr('IBN Chit Fund')+Chit.install.banner('org','IBN Chit')+
+  return hdr('IBN Chit Fund')+Chit.install.banner('org','IBN Chit')+(n===0?`<div class="card" style="border-color:#c9cbf0;background:#f4f5ff"><b style="font-size:16px">👋 Start by adding your members</b><p class="mut" style="margin:6px 0 12px">Add each member with their WhatsApp number. The app gives each one a PIN and lets you send their login on WhatsApp. You can also paste the whole list at once.</p><div class="row" style="gap:8px"><a class="btn" style="flex:1" href="#/members?add">+ Add member</a><a class="btn ghost" style="flex:1" href="#/members?import">⬆ Import list</a></div></div>`:'')+
   (isLive()?`<a class="card livecard" href="#/draw"><div class="row between"><b><span class="livedot"></span>Live draw room is open</b><span class="chip" style="background:rgba(255,255,255,.2);color:#fff">Go ›</span></div><p style="margin-top:6px;font-size:14px">Draw ${S.live.k+1} · ${S.live.winners.length}/${P().per_draw} winners drawn</p></a>`:'')+
   (d?`<div class="card hero"><div class="lbl">Next draw · ${k+1} of ${EV()}</div><div class="big">${fmtD(d)}</div><div style="font-size:13px;opacity:.9">🕔 ${fmtT(d)} · ${P().per_draw} winners × ${inr(payout())}</div>
   <div class="countdown" id="cd">${cdHtml(d-Chit.now())}</div>
@@ -277,10 +277,15 @@ function editMember(id){
   if(kph)kph.onclick=async()=>{kph.textContent='Loading…';try{const r=await Chit.fn('kyc_photo_urls',{token,member:x.id});q_('#kimgs').innerHTML=r.urls.map(u=>`<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="Aadhaar photo"></a>`).join('');kph.remove()}catch(e){kph.textContent='View Aadhaar photos';toast(Chit.errText(e))}};
   if(del)del.onclick=()=>{bg.remove();ask('Remove '+x.name+'?',()=>act('chit_org_delete_member',{p_id:x.id},'Removed'),'Remove')};
   })}
-function importMembers(){sheet(`<h3>Import members</h3><p class="mut">Paste one member per line as <b>Name, phone</b> or <b>Name, phone, PIN</b>. Without a PIN, 1234 is used. This replaces the whole list and only works before the first draw.</p><textarea class="in" id="il" style="margin-top:10px;min-height:160px;font-size:14px" placeholder="Ghulam Nabi Bhat, 9906012345&#10;Abdul Rashid Mir, 7006012345, 4821"></textarea><button class="btn full" style="margin-top:12px" id="ig">Replace member list</button>`,bg=>{
-  bg.querySelector('#ig').onclick=()=>{const rows=bg.querySelector('#il').value.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const parts=l.split(/[,;|\t]/).map(s=>s.trim());const ph=(parts.find(p=>/^\+?[\d\s-]{10,}$/.test(p))||'').replace(/\D/g,'').slice(-10);const pin=parts.find(p=>/^\d{4,6}$/.test(p))||'';return {name:parts[0],phone:ph,pin}}).filter(r=>r.name&&r.phone.length===10);
+function sendLogins(rows){sheet(`<h3>Send logins (${rows.length})</h3><p class="mut" style="margin:-4px 0 8px">Each member has their own PIN. Tap <b>Send</b> to WhatsApp each person their app link and PIN. These PINs are only shown now — send them before closing.</p>
+  <div class="list">${rows.map((r,i)=>`<div class="item">${av(r.name)}<div class="grow"><b>${esc(r.name)}</b><span class="mut">+91 ${esc(r.phone)} · PIN ${esc(r.pin)}</span></div><a class="btn wa sm" data-sent="${i}" target="_blank" rel="noopener" href="${waLink(r.phone,loginMsg(r,r.pin))}">Send</a></div>`).join('')}</div>
+  <button class="btn ghost full" style="margin-top:12px" id="cpy">Copy all PINs</button><button class="btn full" style="margin-top:8px" data-close>Done</button>`,bg=>{
+  bg.querySelectorAll('[data-sent]').forEach(a=>a.addEventListener('click',()=>{a.textContent='Sent ✓';a.classList.remove('wa');a.classList.add('ghost')}));
+  bg.querySelector('#cpy').onclick=()=>{navigator.clipboard.writeText(rows.map(r=>`${r.name}\t${r.phone}\t${r.pin}`).join('\n')).then(()=>toast('Copied — keep it private')).catch(()=>toast('Copy not allowed here'))}})}
+function importMembers(){sheet(`<h3>Import members</h3><p class="mut">Paste one member per line as <b>Name, phone</b>. Each member gets their own random PIN, and you can send everyone their login on WhatsApp right after. This replaces the whole list and only works before the first draw.</p><textarea class="in" id="il" style="margin-top:10px;min-height:160px;font-size:14px" placeholder="Ghulam Nabi Bhat, 9906012345&#10;Abdul Rashid Mir, 7006012345, 4821"></textarea><button class="btn full" style="margin-top:12px" id="ig">Replace member list</button>`,bg=>{
+  bg.querySelector('#ig').onclick=()=>{const rows=bg.querySelector('#il').value.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const parts=l.split(/[,;|\t]/).map(s=>s.trim());const ph=(parts.find(p=>/^\+?[\d\s-]{10,}$/.test(p))||'').replace(/\D/g,'').slice(-10);const pin=parts.find(p=>/^\d{4,6}$/.test(p))||'';return {name:parts[0],phone:ph,pin:pin||randPin()}}).filter(r=>r.name&&r.phone.length===10);
     if(!rows.length)return toast('Nothing to import — check the format');
-    ask('Replace all '+S.members.length+' members with '+rows.length+'?',async()=>{try{const n=await act('chit_org_import',{p_rows:rows});bg.remove();toast(n+' members imported')}catch(e){}},'Replace','Payments and Aadhaar records of the current list will be removed.')}})}
+    const go=async()=>{try{const n=await act('chit_org_import',{p_rows:rows});bg.remove();toast(n+' members imported');sendLogins(rows)}catch(e){}};S.members.length?ask('Replace all '+S.members.length+' members with '+rows.length+'?',go,'Replace','Payments and Aadhaar records of the current list will be removed.'):go()}})}
 
 /* ---------- live draw console ---------- */
 let spinStop=null,liveTick=null;
@@ -410,13 +415,14 @@ function render(){
   const h=location.hash.slice(1)||'/';const a=(h.split('/')[1]||'').split('?')[0];
   if(h.includes('?pay')){mtab='pay';history.replaceState(null,'','#/members')}
   if(h.includes('?kyc')){mtab='list';mfilter='kyc';history.replaceState(null,'','#/members')}
+  let openAfter=null;if(h.includes('?add')){mtab='list';openAfter=()=>editMember();history.replaceState(null,'','#/members')}if(h.includes('?import')){mtab='list';openAfter=importMembers;history.replaceState(null,'','#/members')}
   const map={'':Home,members:Members,draw:Draw,reminders:Reminders,more:More};
   $('#app').innerHTML=(map[a]||Home)();
   document.querySelectorAll('nav.tabs a').forEach(x=>x.classList.toggle('on',x.dataset.t===(a||'home')));
   document.querySelector('nav.tabs a[data-t="draw"] .ic').innerHTML=isLive()?'<span class="livedot" style="margin:0"></span>':'🎯';
   if(a!=='draw'&&spinStop){spinStop();spinStop=null}
   if(!a){const k=nextK();if(k!==null)timer=setInterval(()=>{const c=$('#cd');if(c)c.innerHTML=cdHtml(evDate(k)-Chit.now())},1000);const r=$('#rem');if(r)r.onclick=()=>remindAll()}
-  if(a==='members')bindMembers();if(a==='draw')bindDraw();if(a==='more')bindMore();
+  if(a==='members'){bindMembers();if(openAfter)openAfter()}if(a==='draw')bindDraw();if(a==='more')bindMore();
   if(a==='reminders'){const b=$('#icsb');if(b)b.onclick=ics}
 }
 addEventListener('hashchange',()=>{render();scrollTo(0,0)});
