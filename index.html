@@ -161,7 +161,8 @@ const isLive=()=>S.live.phase!=='idle';
 const kycChip=x=>({verified:'<span class="chip ok">🪪 ✓</span>',pending:'<span class="chip gold">🪪 Pending</span>',missing:'<span class="chip bad">🪪 Missing</span>'})[x.kyc_status];
 
 async function load(){const t0=Date.now();const s=await Chit.rpc('chit_org_state',{p_token:token});Chit.syncTime(s.server_now,t0,Date.now());S=s;PAY=new Set(S.payments.map(([m,mo])=>m+':'+mo));return S}
-async function refresh(){if(!token||busy)return;busy=true;try{await load();connect();render()}catch(e){if(e.message==='SESSION_EXPIRED')logout(true)}finally{busy=false}}
+const sig=x=>x?JSON.stringify({...x,server_now:0}):'';
+async function refresh(){if(!token||busy)return;busy=true;try{const before=sig(S);await load();connect();if(sig(S)!==before&&!document.querySelector('.sheet-bg'))render()}catch(e){if(e.message==='SESSION_EXPIRED')logout(true)}finally{busy=false}}
 async function act(fn,args,okMsg){try{const r=await Chit.rpc(fn,{p_token:token,...args});await load();render();if(okMsg)toast(okMsg);return r}catch(e){toast(Chit.errText(e));if(e.message==='SESSION_EXPIRED')logout(true);throw e}}
 function logout(expired){if(token)Chit.rpc('chit_logout',{p_token:token}).catch(()=>{});try{localStorage.removeItem('ibn_o_token')}catch(e){}token=null;S=null;stopMic();if(chan){chan.close();chan=null}if(expired)toast('Please log in again');render()}
 
