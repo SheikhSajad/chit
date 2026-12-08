@@ -3,9 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>IBN Chit Fund</title>
+<title>IBN Chit Fund — Organiser</title>
 <meta name="theme-color" content="#2b2f8f">
-<meta name="description" content="IBN Chit Fund — 48 members, ₹5,000 monthly, draws on the 5th and 20th. Track collections, draw reminders and winners.">
+<meta name="description" content="IBN Chit Fund organiser app — members, collections, Aadhaar checks and live draws.">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -92,229 +92,309 @@ textarea.in{min-height:150px;font-size:14px}
 .tl .mh{font-weight:800;color:var(--m);margin:4px 0 8px;font-size:13px}
 .demo{background:#e6e7fb;color:#2b2f8f;font-size:12px;padding:8px 12px;border-radius:12px;margin-bottom:12px;text-align:center}
 .search{margin-bottom:10px}
+.chk{display:flex;gap:10px;align-items:flex-start;font-size:13px;color:var(--mut);margin-top:10px;cursor:pointer}.chk input{width:20px;height:20px;margin-top:1px;accent-color:var(--m);flex-shrink:0}
+.livedot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#ff3b30;margin-right:6px;animation:blink 1.2s infinite}
+@keyframes blink{50%{opacity:.25}}
+.livecard{background:linear-gradient(140deg,#c4234b,#ff5a5f);color:#fff;border:0;text-decoration:none;display:block}
+.mic{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:99px;font-size:13px;font-weight:700;background:var(--sf2);color:var(--mut)}
+.mic.on{background:#ffe1e1;color:#c4234b}.mic.on:before{content:"";width:8px;height:8px;border-radius:50%;background:#ff3b30;animation:blink 1s infinite}
+.login{min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:24px 4px 40px}
+.spinner{width:28px;height:28px;border:3px solid var(--ln);border-top-color:var(--m);border-radius:50%;animation:rot 1s linear infinite;margin:40px auto}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;margin-top:8px}.kv span{display:block;font-size:11px;color:var(--mut)}.kv b{font-size:14px}
+.photos{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.photos img{width:100%;border-radius:10px;border:1px solid var(--ln)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
+
 </head>
 <body>
-<div id="app"></div>
-<nav class="tabs"><div>
+<div id="app"><div class="spinner"></div></div>
+<nav class="tabs" id="nav" hidden><div>
 <a href="#/" data-t="home"><span class="ic">🏠</span>Home</a>
 <a href="#/members" data-t="members"><span class="ic">👥</span>Members</a>
-<a href="#/draw" data-t="draw"><span class="ic">🎯</span>Draw</a>
+<a href="#/draw" data-t="draw"><span class="ic">🎯</span>Live draw</a>
 <a href="#/reminders" data-t="reminders"><span class="ic">🔔</span>Reminders</a>
 <a href="#/more" data-t="more"><span class="ic">⚙️</span>Settings</a>
 </div></nav>
+<script src="lib/supabase.js"></script>
+<script src="chit-core.js"></script>
 <script>
-const KEY='ibnchit_v2';
+{
 const $=s=>document.querySelector(s);
-const uid=()=>Math.random().toString(36).slice(2,9);
 const inr=n=>'₹'+Math.round(n).toLocaleString('en-IN');
 const COLORS=[['#e6e7fb','#2b2f8f'],['#ffe8e1','#b2401f'],['#dcf1f4','#1f7a8c'],['#efe6fb','#5b2a9a'],['#dcebf7','#0b4a78'],['#fdf0d9','#8a4b00']];
 const avc=n=>COLORS[[...n].reduce((a,c)=>a+c.charCodeAt(0),0)%COLORS.length];
-const ini=n=>n.trim().split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase();
+const ini=n=>String(n).trim().split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase();
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const ord=n=>n+(n%10==1&&n!=11?'st':n%10==2&&n!=12?'nd':n%10==3&&n!=13?'rd':'th');
-
-/* ---------- data ---------- */
-function seed(){
-  const first=['Mohammad','Abdul','Ghulam','Bashir','Nazir','Mushtaq','Showkat','Tariq','Fayaz','Imtiyaz','Rouf','Gulzar','Shabir','Aijaz','Javid','Riyaz','Mudasir','Irfan','Sajad','Bilal','Aamir','Danish','Faisal','Junaid'];
-  const last=['Bhat','Mir','Dar','Lone','Wani','Sofi','Khan','Malik','Shah','Rather','Ganie','Sheikh'];
-  const members=Array.from({length:48},(_,i)=>({id:uid(),name:first[i%24]+' '+last[(i*7+Math.floor(i/24))%12],phone:'99'+String(10000000+i*1371137).slice(-8)}));
-  const g={id:uid(),name:'IBN Chit Fund 2027',members,start:new Date(2027,0,1).toISOString(),months:12,monthly:5000,dates:[5,20],perDraw:2,drawTime:'17:00',draws:[],payments:{0:{}}};
-  members.forEach((x,i)=>{if(i%5!==2)g.payments[0][x.id]=true;x.kyc=i%7===3?null:{status:i%4===1?'pending':'verified',masked:'XXXX XXXX '+String(1000+i*137).slice(-4)}});
-  return {groups:[g],gid:g.id};
-}
-let S;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-if(!S||!S.groups||!S.groups.length)S=seed();
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
-save();
-const G=()=>S.groups.find(g=>g.id===S.gid)||S.groups[0];
-
-/* ---------- maths ---------- */
-const events=g=>g.months*g.dates.length;
-const pot=g=>g.monthly*g.members.length;
-const winnersPerMonth=g=>g.dates.length*g.perDraw;
-const payout=g=>pot(g)/winnersPerMonth(g);
-const perDrawShare=g=>g.monthly/winnersPerMonth(g);
-const evDate=(g,k)=>{const s=new Date(g.start);const[h,mi]=g.drawTime.split(':');return new Date(s.getFullYear(),s.getMonth()+Math.floor(k/g.dates.length),g.dates[k%g.dates.length],+h,+mi)};
-const evMonth=(g,k)=>Math.floor(k/g.dates.length);
-const isDone=g=>g.draws.length>=events(g);
-const nextK=g=>isDone(g)?null:g.draws.length;
-const nextDate=g=>isDone(g)?null:evDate(g,g.draws.length);
-const curMonth=g=>Math.min(evMonth(g,g.draws.length),g.months-1);
-const paid=(g,m,id)=>!!g.payments[m]?.[id];
-const paidCount=(g,m)=>g.members.filter(x=>paid(g,m,x.id)).length;
-const unpaid=(g,m)=>g.members.filter(x=>!paid(g,m,x.id));
-const wonAt=(g,id)=>g.draws.findIndex(d=>d.winners.includes(id));
-const kycOf=x=>x.kyc?.status||'missing';
-const kycChip=x=>({verified:'<span class="chip ok">🪪 ✓</span>',pending:'<span class="chip gold">🪪 Pending</span>',missing:'<span class="chip bad">🪪 Missing</span>'})[kycOf(x)];
-const eligible=g=>g.members.filter(x=>wonAt(g,x.id)<0);
-const monthName=(g,m)=>{const d=evDate(g,m*g.dates.length);return MON[d.getMonth()]+' '+d.getFullYear()};
 const fmtD=d=>d.getDate()+' '+MON[d.getMonth()]+' '+d.getFullYear();
 const fmtT=d=>d.toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'});
-function rel(d){const days=Math.round((new Date(d.getFullYear(),d.getMonth(),d.getDate())-new Date(new Date().toDateString()))/864e5);
-  return days===0?'Today':days===1?'Tomorrow':days<0?Math.abs(days)+'d overdue':'in '+days+' days'}
-
-/* ---------- ui helpers ---------- */
-function toast(t){const e=document.createElement('div');e.className='toast';e.textContent=t;document.body.appendChild(e);setTimeout(()=>e.remove(),2400)}
-function sheet(html,onMount){const bg=document.createElement('div');bg.className='sheet-bg';bg.innerHTML=`<div class="sheet">${html}</div>`;bg.onclick=e=>{if(e.target===bg)bg.remove()};document.body.appendChild(bg);onMount&&onMount(bg);return bg}
-function ask(msg,yes,label='Yes'){sheet(`<h3>${esc(msg)}</h3><div class="row" style="gap:8px;margin-top:8px"><button class="btn ghost" style="flex:1" data-x>Cancel</button><button class="btn" style="flex:1" data-y>${label}</button></div>`,bg=>{bg.querySelector('[data-x]').onclick=()=>bg.remove();bg.querySelector('[data-y]').onclick=()=>{bg.remove();yes()}})}
+function toast(t){const e=document.createElement('div');e.className='toast';e.textContent=t;document.body.appendChild(e);setTimeout(()=>e.remove(),2600)}
+function sheet(html,onMount){const bg=document.createElement('div');bg.className='sheet-bg';bg.innerHTML=`<div class="sheet">${html}</div>`;bg.onclick=e=>{if(e.target===bg||e.target.dataset.close!==undefined)bg.remove()};document.body.appendChild(bg);onMount&&onMount(bg);return bg}
+function ask(msg,yes,label='Yes',sub=''){sheet(`<h3>${esc(msg)}</h3>${sub?`<p class="mut" style="margin:-4px 0 10px">${sub}</p>`:''}<div class="row" style="gap:8px;margin-top:8px"><button class="btn ghost" style="flex:1" data-x>Cancel</button><button class="btn" style="flex:1" data-y>${label}</button></div>`,bg=>{bg.querySelector('[data-x]').onclick=()=>bg.remove();bg.querySelector('[data-y]').onclick=()=>{bg.remove();yes()}})}
 const av=n=>{const[c,t]=avc(n);return `<div class="av" style="background:${c};color:${t}">${esc(ini(n))}</div>`};
-const hdr=(t,back)=>`<header class="top">${back?`<button class="back" onclick="history.back()">←</button>`:`<div class="logo">IBN</div>`}<h1>${t}</h1></header>`;
+const hdr=t=>`<header class="top"><div class="logo">IBN</div><h1>${t}</h1></header>`;
 const waLink=(phone,msg)=>'https://wa.me/91'+String(phone).replace(/\D/g,'').slice(-10)+'?text='+encodeURIComponent(msg);
 const waShare=msg=>'https://wa.me/?text='+encodeURIComponent(msg);
-function dueMsg(g,x){const m=curMonth(g),d=nextDate(g);return `Assalamu Alaikum ${x.name.split(' ')[0]} sahib,\n\n*IBN Chit Fund* — your contribution of *${inr(g.monthly)}* for ${monthName(g,m)} is pending.\n\nNext draw: ${d?fmtD(d)+', '+fmtT(d):'—'}.\nKindly pay before the draw. JazakAllah khair.`}
-function drawMsg(g){const d=nextDate(g);return `📢 *IBN Chit Fund — Draw reminder*\n\nDraw ${g.draws.length+1} of ${events(g)} is on *${fmtD(d)} at ${fmtT(d)}*.\n${g.perDraw} members will each receive *${inr(payout(g))}*.\n\nMonthly contribution: ${inr(g.monthly)}. Please clear dues before the draw.`}
-function resultMsg(g,k,ws){return `🎉 *IBN Chit Fund — Draw ${k+1} result*\n${fmtD(evDate(g,k))}\n\n${ws.map((x,i)=>`${i+1}. *${x.name}* — ${inr(payout(g))}`).join('\n')}\n\nMubarak! Next draw: ${k+1<events(g)?fmtD(evDate(g,k+1)):'—'}`}
-function ics(g){const k=nextK(g);if(k===null)return;const p=n=>String(n).padStart(2,'0');
-  const f=x=>x.getFullYear()+p(x.getMonth()+1)+p(x.getDate())+'T'+p(x.getHours())+p(x.getMinutes())+'00';
-  const ev=[];for(let i=k;i<events(g);i++){const d=evDate(g,i),e=new Date(d.getTime()+36e5);
-    ev.push('BEGIN:VEVENT','UID:ibn-'+g.id+'-'+i+'@chit.sbnapps.com','DTSTAMP:'+f(new Date()),'DTSTART:'+f(d),'DTEND:'+f(e),'SUMMARY:IBN Chit Fund — Draw '+(i+1),
-    'DESCRIPTION:'+g.perDraw+' winners x Rs '+Math.round(payout(g))+'. Contribution Rs '+g.monthly,
-    'BEGIN:VALARM','TRIGGER:-P1D','ACTION:DISPLAY','DESCRIPTION:IBN draw tomorrow','END:VALARM','BEGIN:VALARM','TRIGGER:-PT2H','ACTION:DISPLAY','DESCRIPTION:IBN draw in 2 hours','END:VALARM','END:VEVENT')}
-  const txt=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//SBNApps//IBN Chit//EN',...ev,'END:VCALENDAR'].join('\r\n');
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/calendar'}));a.download='IBN-Chit-draws.ics';a.click();toast('Calendar file saved — open it to add all '+(events(g)-k)+' draws with alerts')}
+function confetti(){const c=['#ff7a59','#2b2f8f','#1f7a8c','#ffd2c4','#4549c4'];for(let i=0;i<60;i++){const e=document.createElement('div');e.className='confetti';e.style.left=Math.random()*100+'vw';e.style.background=c[i%5];e.style.animationDuration=(1.6+Math.random()*1.6)+'s';document.body.appendChild(e);setTimeout(()=>e.remove(),3400)}}
+const MEMBER_APP='https://chitmember.sbnapps.com';
+
+/* ---------- session + state ---------- */
+let token=null;try{token=localStorage.getItem('ibn_o_token')}catch(e){}
+let S=null,PAY=new Set(),busy=false;
+const P=()=>S.plan;
+const EV=()=>P().months*P().dates.length;
+const pot=()=>P().monthly*S.members.length;
+const wpm=()=>P().dates.length*P().per_draw;
+const payout=()=>pot()/wpm();
+const startD=()=>{const[y,m]=P().start_month.split('-').map(Number);return {y,m:m-1}};
+const evDate=k=>{const s=startD(),[h,mi]=P().draw_time.split(':').map(Number);return new Date(s.y,s.m+Math.floor(k/P().dates.length),P().dates[k%P().dates.length],h,mi)};
+const monthDate=m=>{const s=startD();return new Date(s.y,s.m+m,1)};
+const monthName=m=>{const d=monthDate(m);return MON[d.getMonth()]+' '+d.getFullYear()};
+const curMonth=()=>Math.min(Math.floor(S.draws.length/P().dates.length),P().months-1);
+const nextK=()=>S.draws.length<EV()?S.draws.length:null;
+const paid=(m,id)=>PAY.has(id+':'+m);
+const paidCount=m=>S.members.filter(x=>paid(m,x.id)).length;
+const unpaid=m=>S.members.filter(x=>!paid(m,x.id));
+const wonAt=id=>{const d=S.draws.find(d=>d.winners.some(w=>w.id===id));return d?d.k:-1};
+const isLive=()=>S.live.phase!=='idle';
+const kycChip=x=>({verified:'<span class="chip ok">🪪 ✓</span>',pending:'<span class="chip gold">🪪 Pending</span>',missing:'<span class="chip bad">🪪 Missing</span>'})[x.kyc_status];
+
+async function load(){const t0=Date.now();const s=await Chit.rpc('chit_org_state',{p_token:token});Chit.syncTime(s.server_now,t0,Date.now());S=s;PAY=new Set(S.payments.map(([m,mo])=>m+':'+mo));return S}
+async function refresh(){if(!token||busy)return;busy=true;try{await load();connect();render()}catch(e){if(e.message==='SESSION_EXPIRED')logout(true)}finally{busy=false}}
+async function act(fn,args,okMsg){try{const r=await Chit.rpc(fn,{p_token:token,...args});await load();render();if(okMsg)toast(okMsg);return r}catch(e){toast(Chit.errText(e));if(e.message==='SESSION_EXPIRED')logout(true);throw e}}
+function logout(expired){if(token)Chit.rpc('chit_logout',{p_token:token}).catch(()=>{});try{localStorage.removeItem('ibn_o_token')}catch(e){}token=null;S=null;stopMic();if(chan){chan.close();chan=null}if(expired)toast('Please log in again');render()}
+
+/* ---------- live channel, mic, recording ---------- */
+let chan=null,bc=null,mic=null,rec=null,chunks=[],recMime='',viewers=0;
+let LV={t0:0,events:[]};try{LV=JSON.parse(sessionStorage.getItem('ibn_lv'))||LV}catch(e){}
+const saveLV=()=>{try{sessionStorage.setItem('ibn_lv',JSON.stringify(LV))}catch(e){}};
+function connect(){if(chan||!S)return;
+  chan=Chit.channel(P().live_channel,{presenceKey:'organiser',presenceData:{who:'organiser'},onPoke:()=>{},onSignal:s=>bc&&bc.handle(s),
+    onPresence:st=>{viewers=Object.values(st).flat().filter(p=>p.who==='member').length;const v=$('#viewers');if(v)v.textContent=viewers}});
+}
+async function startMic(){
+  mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+  bc=Chit.Broadcaster(chan,mic);bc.announce();
+  recMime=['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg'].find(t=>window.MediaRecorder&&MediaRecorder.isTypeSupported(t))||'';
+  if(window.MediaRecorder){chunks=[];rec=new MediaRecorder(mic,recMime?{mimeType:recMime,audioBitsPerSecond:32000}:undefined);rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);rec.start(1000)}
+}
+function stopMic(){if(bc){bc.close();bc=null}if(mic){mic.getTracks().forEach(t=>t.stop());mic=null}}
+function stopRec(){return new Promise(res=>{if(!rec||rec.state==='inactive'){res(chunks.length?new Blob(chunks,{type:(recMime||'audio/webm').split(';')[0]}):null);return}
+  rec.onstop=()=>res(new Blob(chunks,{type:(recMime||rec.mimeType||'audio/webm').split(';')[0]}));rec.stop()})}
+const blobToDataUrl=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)});
+const poke=()=>chan&&chan.poke();
+
+/* ---------- login ---------- */
+function Login(){return `<div class="login"><div style="text-align:center;margin-bottom:26px"><div class="logo" style="width:72px;height:72px;font-size:18px;margin:0 auto 14px">IBN</div>
+  <h1 style="font-size:24px;font-weight:800">IBN Chit Fund</h1><p class="mut" style="margin-top:6px">Organiser login</p></div>
+  <form id="lf"><label class="f" for="le">Email</label><input class="in" id="le" type="email" autocomplete="username" required>
+  <label class="f" for="lp">Password</label><input class="in" id="lp" type="password" autocomplete="current-password" required>
+  <div class="err" id="lerr" style="color:var(--bad);font-size:13px;min-height:18px;margin-top:8px"></div>
+  <button class="btn full" style="margin-top:6px" id="lb">Log in</button></form>
+  <p class="mut" style="text-align:center;margin-top:18px">Members use <a href="${MEMBER_APP}" style="color:var(--m)">chitmember.sbnapps.com</a></p></div>`}
+function bindLogin(){$('#lf').onsubmit=async e=>{e.preventDefault();$('#lb').disabled=true;$('#lerr').textContent='';
+  try{const r=await Chit.rpc('chit_org_login',{p_login:$('#le').value,p_password:$('#lp').value});token=r.token;try{localStorage.setItem('ibn_o_token',token)}catch(x){}await load();connect();location.hash='#/';render()}
+  catch(x){$('#lerr').textContent=Chit.errText(x);$('#lb').disabled=false}}}
 
 /* ---------- screens ---------- */
 let timer;
+const cdHtml=ms=>{ms=Math.max(0,ms);return [[Math.floor(ms/864e5),'days'],[Math.floor(ms/36e5)%24,'hrs'],[Math.floor(ms/6e4)%60,'min'],[Math.floor(ms/1e3)%60,'sec']].map(([v,l])=>`<div><b>${String(v).padStart(2,'0')}</b><span>${l}</span></div>`).join('')};
 function Home(){
-  const g=G(),d=nextDate(g),m=curMonth(g),pc=paidCount(g,m);
-  const recent=g.draws.map((dr,i)=>({dr,i})).slice(-2).reverse();
-  return hdr('<span class="brand">IBN Chit Fund</span>')+`<div class="demo">Demo — sample member names. Replace them under Members → Import list.</div>
-  ${d?`<div class="card hero"><div class="lbl">Next draw · Draw ${g.draws.length+1} of ${events(g)}</div>
-  <div class="big">${fmtD(d)}</div><div style="font-size:13px;opacity:.9">🕔 ${fmtT(d)} · ${g.perDraw} winners × ${inr(payout(g))}</div>
-  <div class="countdown" id="cd"></div>
-  <div class="row" style="margin-top:14px;gap:8px;position:relative;z-index:1"><a class="btn gold sm" href="#/draw">🎯 Start draw</a><button class="btn glass sm" onclick="remindAll()">📣 Remind members</button></div></div>`
-  :`<div class="card hero"><div class="lbl">Chit completed</div><div class="big">All ${events(g)} draws done 🎉</div></div>`}
-  <div class="grid2"><div class="stat"><span>Collected · ${monthName(g,m)}</span><b style="color:var(--gr)">${inr(pc*g.monthly)}</b></div><div class="stat"><span>Pending dues</span><b style="color:var(--bad)">${inr((g.members.length-pc)*g.monthly)}</b></div>
-  <div class="stat"><span>Members paid</span><b>${pc}/${g.members.length}</b></div><div class="stat"><span>Winners so far</span><b>${g.draws.length*g.perDraw}/${g.members.length}</b></div></div>
-  <a class="card row between" href="#/members" style="text-decoration:none;color:inherit;padding:12px 14px"><b style="font-size:14px">🪪 Aadhaar verified</b><span class="num" style="font-weight:700">${g.members.filter(x=>kycOf(x)==='verified').length}/${g.members.length} ›</span></a>
-  <div class="card"><div class="row between"><b>Collection · ${monthName(g,m)}</b><a class="chip m" href="#/members?pay">Mark payments ›</a></div>
-  <div class="bar"><i style="width:${g.members.length?pc/g.members.length*100:0}%"></i></div><div class="mut">${inr(pc*g.monthly)} of ${inr(pot(g))}</div></div>
-  <h2>How this year works</h2>
-  <div class="card hero" style="padding:14px"><div class="plan"><div><b>${g.members.length}</b><span>members</span></div><div><b>${inr(g.monthly)}</b><span>per month</span></div><div><b>${g.months} mo</b><span>term</span></div>
-  <div><b>${winnersPerMonth(g)}</b><span>winners/month</span></div><div><b>${inr(payout(g))}</b><span>per winner</span></div><div><b>${inr(pot(g))}</b><span>paid out monthly</span></div></div>
-  <div style="font-size:12px;opacity:.85;margin-top:10px;position:relative;z-index:1">${inr(perDrawShare(g))} × ${g.members.length} members = ${inr(payout(g))} per winner · interest-free rotation</div></div>
-  <div class="dates">${g.dates.map(x=>`<div class="cal"><i>EVERY MONTH</i><b>${ord(x)}</b><span>${g.perDraw} winners</span></div>`).join('')}</div>
-  <h2>Recent winners</h2><div class="card list">${recent.map(({dr,i})=>dr.winners.map(id=>{const x=g.members.find(q=>q.id===id);return x?`<div class="item">${av(x.name)}<div class="grow"><b>${esc(x.name)}</b><span class="mut">Draw ${i+1} · ${fmtD(evDate(g,i))}</span></div><span class="num" style="font-weight:700;color:var(--gr)">${inr(payout(g))}</span></div>`:''}).join('')).join('')||'<div class="empty">No draws yet — first draw on '+fmtD(evDate(g,0))+'</div>'}</div>`;
+  const k=nextK(),d=k!==null?evDate(k):null,m=curMonth(),pc=paidCount(m),n=S.members.length;
+  const recent=S.draws.slice(-2).reverse();
+  const kv=S.members.filter(x=>x.kyc_status==='verified').length,kp=S.members.filter(x=>x.kyc_status==='pending').length;
+  return hdr('IBN Chit Fund')+
+  (isLive()?`<a class="card livecard" href="#/draw"><div class="row between"><b><span class="livedot"></span>Live draw room is open</b><span class="chip" style="background:rgba(255,255,255,.2);color:#fff">Go ›</span></div><p style="margin-top:6px;font-size:14px">Draw ${S.live.k+1} · ${S.live.winners.length}/${P().per_draw} winners drawn</p></a>`:'')+
+  (d?`<div class="card hero"><div class="lbl">Next draw · ${k+1} of ${EV()}</div><div class="big">${fmtD(d)}</div><div style="font-size:13px;opacity:.9">🕔 ${fmtT(d)} · ${P().per_draw} winners × ${inr(payout())}</div>
+  <div class="countdown" id="cd">${cdHtml(d-Chit.now())}</div>
+  <div class="row" style="margin-top:14px;gap:8px;position:relative;z-index:1"><a class="btn gold sm" href="#/draw">🎯 Live draw</a><button class="btn glass sm" id="rem">📣 Remind members</button></div></div>`
+  :`<div class="card hero"><div class="lbl">Chit completed</div><div class="big">All ${EV()} draws done 🎉</div></div>`)+
+  `<div class="grid2"><div class="stat"><span>Collected · ${monthName(m)}</span><b style="color:var(--gr)">${inr(pc*P().monthly)}</b></div><div class="stat"><span>Pending dues</span><b style="color:var(--bad)">${inr((n-pc)*P().monthly)}</b></div>
+  <div class="stat"><span>Members paid</span><b>${pc}/${n}</b></div><div class="stat"><span>Winners so far</span><b>${S.draws.reduce((a,x)=>a+x.winners.length,0)}/${n}</b></div></div>
+  <a class="card row between" href="#/members?pay" style="text-decoration:none;color:inherit;padding:12px 14px"><b style="font-size:14px">💳 Mark payments · ${monthName(m)}</b><span class="num" style="font-weight:700">${pc}/${n} ›</span></a>
+  <a class="card row between" href="#/members?kyc" style="text-decoration:none;color:inherit;padding:12px 14px"><b style="font-size:14px">🪪 Aadhaar verified</b><span class="num" style="font-weight:700">${kv}/${n}${kp?` · <span style="color:#b2401f">${kp} to check</span>`:''} ›</span></a>
+  <h2>Recent winners</h2><div class="card list">${recent.map(dr=>dr.winners.map(w=>`<div class="item">${av(w.name)}<div class="grow"><b>${esc(w.name)}</b><span class="mut">Draw ${dr.k+1} · ${fmtD(evDate(dr.k))}${dr.audio_path?' · 🎙 recorded':''}</span></div><span class="num" style="font-weight:700;color:var(--gr)">${inr(payout())}</span></div>`).join('')).join('')||'<div class="empty">No draws yet — first draw on '+fmtD(evDate(0))+'</div>'}</div>`;
 }
-function startCountdown(){clearInterval(timer);const n=nextDate(G());if(!n||!$('#cd'))return;
-  const tick=()=>{const el=$('#cd');if(!el)return clearInterval(timer);const ms=Math.max(0,n-new Date());const d=Math.floor(ms/864e5),h=Math.floor(ms/36e5)%24,mm=Math.floor(ms/6e4)%60,s=Math.floor(ms/1e3)%60;
-    el.innerHTML=[[d,'days'],[h,'hrs'],[mm,'min'],[s,'sec']].map(([v,l])=>`<div><b>${String(v).padStart(2,'0')}</b><span>${l}</span></div>`).join('')};
-  tick();timer=setInterval(tick,1000)}
 
-let mtab='list',q='',pm=null;
+let mtab='list',q='',pm=null,mfilter='';
 function Members(){
-  const g=G(),m=curMonth(g);if(pm===null)pm=m;
-  const f=g.members.filter(x=>(x.name+x.phone).toLowerCase().includes(q.toLowerCase()));
+  const m=curMonth();if(pm===null)pm=m;
+  let f=S.members.filter(x=>(x.name+x.phone).toLowerCase().includes(q.toLowerCase()));
+  if(mfilter==='kyc')f=f.slice().sort((a,b)=>({pending:0,missing:1,verified:2}[a.kyc_status]-{pending:0,missing:1,verified:2}[b.kyc_status]));
+  const c={verified:0,pending:0,missing:0};S.members.forEach(x=>c[x.kyc_status]++);
   let body='';
-  if(mtab==='list')body=`<div class="card list">${f.map(x=>{const w=wonAt(g,x.id);return `<div class="item tap" onclick="editMember('${x.id}')">${av(x.name)}<div class="grow"><b>${esc(x.name)}</b><span class="mut">+91 ${esc(x.phone)}</span></div>${w>=0?`<span class="chip gold">🏆 D${w+1}</span>`:''}${kycChip(x)}<span class="chip ${paid(g,m,x.id)?'ok':'bad'}">${paid(g,m,x.id)?'Paid':'Due'}</span></div>`}).join('')||'<div class="empty">No match</div>'}</div>
-  <div class="row" style="gap:8px"><button class="btn ghost" style="flex:1" onclick="editMember()">+ Add member</button><button class="btn ghost" style="flex:1" onclick="importMembers()">⬆ Import list</button></div>`;
-  if(mtab==='pay'){const up=unpaid(g,pm);body=`<div class="row between" style="margin-bottom:10px"><button class="btn ghost sm" ${pm<=0?'disabled':''} onclick="pm--;render()">‹</button><b>${monthName(g,pm)}</b><button class="btn ghost sm" ${pm>=g.months-1?'disabled':''} onclick="pm++;render()">›</button></div>
-  <div class="grid2"><div class="stat"><span>Collected</span><b style="color:var(--gr)">${inr(paidCount(g,pm)*g.monthly)}</b></div><div class="stat"><span>Pending (${up.length})</span><b style="color:var(--bad)">${inr(up.length*g.monthly)}</b></div></div>
-  <div class="card list">${f.map(x=>{const p=paid(g,pm,x.id);return `<div class="item">${av(x.name)}<div class="grow"><b>${esc(x.name)}</b><span class="mut">${inr(g.monthly)}</span></div>${p?'':`<a class="btn wa sm" target="_blank" rel="noopener" href="${waLink(x.phone,dueMsg(g,x))}">Remind</a>`}<button class="paybtn ${p?'on':''}" aria-label="Mark paid" onclick="togglePay(${pm},'${x.id}')">${p?'✓':''}</button></div>`}).join('')}</div>`}
-  return hdr('Members · '+g.members.length)+`<div class="seg"><button class="${mtab==='list'?'on':''}" onclick="mtab='list';render()">All members</button><button class="${mtab==='pay'?'on':''}" onclick="mtab='pay';render()">Monthly payments</button></div>
-  ${(()=>{const c={verified:0,pending:0,missing:0};g.members.forEach(x=>c[kycOf(x)]++);return `<div class="card row between" style="padding:12px 14px"><b style="font-size:14px">🪪 Aadhaar</b><span class="mut"><b style="color:var(--gr)">${c.verified}</b> verified · <b style="color:#b2401f">${c.pending}</b> pending · <b style="color:var(--bad)">${c.missing}</b> missing</span></div>`})()}
-  <input class="in search" placeholder="Search name or phone" value="${esc(q)}" oninput="q=this.value;clearTimeout(window._qs);window._qs=setTimeout(()=>{render();const i=document.querySelector('.search');i.focus();i.setSelectionRange(q.length,q.length)},300)">${body}`;
+  if(mtab==='list')body=`<div class="card list">${f.map(x=>{const w=wonAt(x.id);return `<div class="item tap" data-edit="${x.id}">${av(x.name)}<div class="grow"><b>${esc(x.name)}</b><span class="mut">#${x.no} · +91 ${esc(x.phone)}</span></div>${w>=0?`<span class="chip gold">🏆 D${w+1}</span>`:''}${kycChip(x)}<span class="chip ${paid(m,x.id)?'ok':'bad'}">${paid(m,x.id)?'Paid':'Due'}</span></div>`}).join('')||'<div class="empty">No match</div>'}</div>
+  <div class="row" style="gap:8px"><button class="btn ghost" style="flex:1" id="add">+ Add member</button><button class="btn ghost" style="flex:1" id="imp">⬆ Import list</button></div>`;
+  if(mtab==='pay'){const up=unpaid(pm);body=`<div class="row between" style="margin-bottom:10px"><button class="btn ghost sm" ${pm<=0?'disabled':''} id="pmp">‹</button><b>${monthName(pm)}</b><button class="btn ghost sm" ${pm>=P().months-1?'disabled':''} id="pmn">›</button></div>
+  <div class="grid2"><div class="stat"><span>Collected</span><b style="color:var(--gr)">${inr(paidCount(pm)*P().monthly)}</b></div><div class="stat"><span>Pending (${up.length})</span><b style="color:var(--bad)">${inr(up.length*P().monthly)}</b></div></div>
+  <div class="card list">${f.map(x=>{const p=paid(pm,x.id);return `<div class="item">${av(x.name)}<div class="grow"><b>${esc(x.name)}</b><span class="mut">${inr(P().monthly)}</span></div>${p?'':`<a class="btn wa sm" target="_blank" rel="noopener" href="${waLink(x.phone,dueMsg(x))}">Remind</a>`}<button class="paybtn ${p?'on':''}" aria-label="Mark paid" data-pay="${x.id}">${p?'✓':''}</button></div>`}).join('')}</div>`}
+  return hdr('Members · '+S.members.length)+`<div class="seg"><button class="${mtab==='list'?'on':''}" data-tab="list">All members</button><button class="${mtab==='pay'?'on':''}" data-tab="pay">Monthly payments</button></div>
+  <a class="card row between" style="padding:12px 14px;text-decoration:none;color:inherit;cursor:pointer" id="kycsort"><b style="font-size:14px">🪪 Aadhaar</b><span class="mut"><b style="color:var(--gr)">${c.verified}</b> verified · <b style="color:#b2401f">${c.pending}</b> to check · <b style="color:var(--bad)">${c.missing}</b> missing</span></a>
+  <input class="in search" placeholder="Search name or phone" value="${esc(q)}" id="srch">${body}`;
 }
+function bindMembers(){
+  document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{mtab=b.dataset.tab;render()});
+  $('#kycsort').onclick=()=>{mfilter=mfilter==='kyc'?'':'kyc';mtab='list';render()};
+  const s=$('#srch');s.oninput=()=>{q=s.value;clearTimeout(window._qs);window._qs=setTimeout(()=>{render();const i=$('#srch');i.focus();i.setSelectionRange(q.length,q.length)},300)};
+  document.querySelectorAll('[data-edit]').forEach(el=>el.onclick=()=>editMember(el.dataset.edit));
+  document.querySelectorAll('[data-pay]').forEach(el=>el.onclick=async()=>{el.disabled=true;try{await act('chit_org_toggle_pay',{p_member:el.dataset.pay,p_month:pm})}catch(e){}});
+  const a=$('#add');if(a)a.onclick=()=>editMember();const i=$('#imp');if(i)i.onclick=importMembers;
+  const pp=$('#pmp');if(pp)pp.onclick=()=>{pm--;render()};const pn=$('#pmn');if(pn)pn.onclick=()=>{pm++;render()};
+}
+const randPin=()=>String(1000+crypto.getRandomValues(new Uint16Array(1))[0]%9000);
+const loginMsg=(x,pin)=>`Assalamu Alaikum ${x.name.split(' ')[0]} sahib,\n\nYour *IBN Chit Fund* member app is ready:\n${MEMBER_APP}\n\nLogin: +91 ${x.phone}\nPIN: *${pin}*\n\nScan your Aadhaar QR once to complete registration. Live draws on the ${P().dates.map(ord).join(' & ')} at ${fmtT(evDate(0))} are shown in the app.`;
+function editMember(id){
+  const x=id?S.members.find(m=>m.id===id):null,w=x?wonAt(x.id):-1;
+  const kycBlock=x?`<div class="card" style="background:var(--sf2);border:0;padding:12px;margin:0 0 4px"><div class="row between"><b>🪪 Aadhaar</b>${kycChip(x)}</div>
+    ${x.kyc_status==='missing'?'<div class="mut" style="margin-top:4px">Not submitted yet. The member is asked for it when they first log in.</div>':
+    `<div class="kv"><div><span>Aadhaar</span><b>${esc(x.kyc_masked||'—')}</b></div><div><span>Method</span><b>${x.kyc_method==='qr'?'UIDAI QR scan':'Card photos'}</b></div>
+    ${x.kyc_method==='qr'?`<div><span>Name on Aadhaar</span><b>${esc(x.kyc_qr_name)}</b></div><div><span>Date of birth</span><b>${esc(x.kyc_dob)}</b></div>
+    <div><span>District</span><b>${esc(x.kyc_district||'—')}</b></div><div><span>Mobile match</span><b>${x.kyc_mobile_match===true?'✓ Yes':x.kyc_mobile_match===false?'✕ Different':'No mobile on Aadhaar'}</b></div>`:''}</div>
+    ${x.kyc_method==='photo'&&x.kyc_photos?`<button class="btn ghost sm full" style="margin-top:10px" id="kph">View Aadhaar photos</button><div class="photos" id="kimgs"></div>`:''}
+    ${x.kyc_status==='pending'?`<div class="row" style="gap:8px;margin-top:10px"><button class="btn green sm" style="flex:1" id="kv">✓ Mark verified</button><button class="btn ghost sm" style="flex:1;color:var(--bad);background:#fff" id="kr">Reject</button></div>`:''}`}</div>`:'';
+  sheet(`<h3>${x?'Edit member':'Add member'}</h3>${w>=0?`<div class="chip gold" style="margin-bottom:8px">🏆 Won draw ${w+1}</div>`:''}${kycBlock}
+  <label class="f">Full name</label><input class="in" id="mn" value="${esc(x?.name||'')}" placeholder="e.g. Ghulam Nabi Bhat">
+  <label class="f">WhatsApp number</label><input class="in" id="mp" inputmode="tel" value="${esc(x?.phone||'')}" placeholder="10-digit mobile">
+  <label class="f">${x?'New login PIN (leave empty to keep current)':'Login PIN for the member app'}</label><input class="in" id="mpin" inputmode="numeric" maxlength="6" value="${x?'':randPin()}" placeholder="${x?'Only if they forgot it':'4–6 digits'}">
+  ${x?.locked?'<p class="mut" style="color:var(--bad);margin-top:6px">Locked after wrong PINs — set a new PIN to unlock.</p>':''}
+  <button class="btn full" style="margin-top:16px" id="ms">Save</button>${x&&w<0?`<button class="btn ghost full" style="margin-top:8px;color:var(--bad)" id="md">Remove member</button>`:''}`,bg=>{
+  const q_=s=>bg.querySelector(s);
+  q_('#ms').onclick=async()=>{const n=q_('#mn').value.trim(),p=q_('#mp').value.replace(/\D/g,'').slice(-10),pin=q_('#mpin').value.trim()||null;q_('#ms').disabled=true;
+    try{await act('chit_org_save_member',{p_id:x?.id||null,p_name:n,p_phone:p,p_pin:pin},x?'Saved':'Member added');bg.remove();
+      if(pin){const m={name:n,phone:p};sheet(`<h3>Send login to ${esc(n.split(' ')[0])}</h3><p class="mut">Share the member app link and PIN <b>${esc(pin)}</b> on WhatsApp. The PIN is stored securely and can't be shown again.</p><a class="btn wa full" style="margin-top:14px" target="_blank" rel="noopener" href="${waLink(p,loginMsg(m,pin))}">Send on WhatsApp</a><button class="btn ghost full" style="margin-top:8px" data-close>Done</button>`)}}
+    catch(e){q_('#ms').disabled=false}};
+  const kv=q_('#kv'),kr=q_('#kr'),del=q_('#md'),kph=q_('#kph');
+  if(kv)kv.onclick=async()=>{await act('chit_org_set_kyc',{p_id:x.id,p_status:'verified'},'Aadhaar verified for '+x.name);bg.remove()};
+  if(kr)kr.onclick=async()=>{await act('chit_org_set_kyc',{p_id:x.id,p_status:'missing'},x.name+' will be asked to upload again');bg.remove()};
+  if(kph)kph.onclick=async()=>{kph.textContent='Loading…';try{const r=await Chit.fn('kyc_photo_urls',{token,member:x.id});q_('#kimgs').innerHTML=r.urls.map(u=>`<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="Aadhaar photo"></a>`).join('');kph.remove()}catch(e){kph.textContent='View Aadhaar photos';toast(Chit.errText(e))}};
+  if(del)del.onclick=()=>{bg.remove();ask('Remove '+x.name+'?',()=>act('chit_org_delete_member',{p_id:x.id},'Removed'),'Remove')};
+  })}
+function importMembers(){sheet(`<h3>Import members</h3><p class="mut">Paste one member per line as <b>Name, phone</b> or <b>Name, phone, PIN</b>. Without a PIN, 1234 is used. This replaces the whole list and only works before the first draw.</p><textarea class="in" id="il" style="margin-top:10px;min-height:160px;font-size:14px" placeholder="Ghulam Nabi Bhat, 9906012345&#10;Abdul Rashid Mir, 7006012345, 4821"></textarea><button class="btn full" style="margin-top:12px" id="ig">Replace member list</button>`,bg=>{
+  bg.querySelector('#ig').onclick=()=>{const rows=bg.querySelector('#il').value.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const parts=l.split(/[,;|\t]/).map(s=>s.trim());const ph=(parts.find(p=>/^\+?[\d\s-]{10,}$/.test(p))||'').replace(/\D/g,'').slice(-10);const pin=parts.find(p=>/^\d{4,6}$/.test(p))||'';return {name:parts[0],phone:ph,pin}}).filter(r=>r.name&&r.phone.length===10);
+    if(!rows.length)return toast('Nothing to import — check the format');
+    ask('Replace all '+S.members.length+' members with '+rows.length+'?',async()=>{try{const n=await act('chit_org_import',{p_rows:rows});bg.remove();toast(n+' members imported')}catch(e){}},'Replace','Payments and Aadhaar records of the current list will be removed.')}})}
 
-let ds={};
+/* ---------- live draw console ---------- */
+let spinStop=null,liveTick=null;
 function Draw(){
-  const g=G();
-  const sched=`<h2>Draw schedule</h2><div class="card"><div class="tl">${Array.from({length:events(g)},(_,k)=>{const dr=g.draws[k];const dt=evDate(g,k);
-    const head=k%g.dates.length===0?`<div class="mh">${monthName(g,evMonth(g,k))}</div>`:'';
-    return head+`<div class="t ${dr?'done':k===g.draws.length?'next':''}"><div class="row between"><b>Draw ${k+1}</b><span class="mut">${fmtD(dt)}</span></div>${dr?`<div class="mut">🏆 ${dr.winners.map(id=>esc(g.members.find(q=>q.id===id)?.name||'—')).join(' · ')}</div>`:k===g.draws.length?`<div class="mut" style="color:#b2401f">Next · ${fmtT(dt)}</div>`:''}</div>`}).join('')}</div></div>`;
-  if(isDone(g))return hdr('Lucky draw')+'<div class="card empty">All draws completed 🎉</div>'+sched;
-  const k=g.draws.length,el=eligible(g),due=unpaid(g,curMonth(g));
-  const got=ds.winners||[];
-  return hdr('Lucky draw')+`<div class="card" style="text-align:center"><div class="chip m">Draw ${k+1} of ${events(g)} · ${fmtD(evDate(g,k))}</div>
-  <div class="drum ${ds.spinning?'spin':''}"><div class="drum-in"><div><div class="nm" id="dname">${ds.spinning?'…':got.length?esc(got[got.length-1].name):'🎯'}</div><div class="mut" style="margin-top:6px">${got.length>=g.perDraw?'All winners drawn':(el.length-got.length)+' in the pot'}</div></div></div></div>
-  ${got.length?`<div class="wins">${got.map((x,i)=>`<div class="win">${av(x.name)}<div class="grow"><b>${esc(x.name)}</b><span class="mut">Winner ${i+1}</span></div><b class="num" style="color:var(--gr)">${inr(payout(g))}</b></div>`).join('')}</div>`:''}
-  ${got.length>=g.perDraw?`<div class="row" style="gap:8px"><button class="btn green" style="flex:1" onclick="confirmDraw()">✅ Confirm &amp; save</button><button class="btn ghost" onclick="ask('Discard these winners and redraw?',()=>{ds={};render()},'Redraw')">Redo</button></div>
-  <a class="btn wa full" style="margin-top:8px" target="_blank" rel="noopener" href="${waShare(resultMsg(g,k,got))}">Share result on WhatsApp</a>`
-  :`<button class="btn gold full" ${ds.spinning?'disabled':''} onclick="spin()" style="font-size:16px;padding:15px">${ds.spinning?'Drawing…':got.length?'Draw winner '+(got.length+1):'Spin — draw winner 1'}</button>`}</div>
-  ${(()=>{const nv=el.filter(x=>kycOf(x)!=='verified');return nv.length?`<div class="card" style="border-color:#efd9a3;background:#fffaf0"><b style="color:#b2401f">🪪 ${nv.length} in the pot without verified Aadhaar</b><div class="mut" style="margin-top:4px">${nv.slice(0,6).map(x=>esc(x.name)).join(', ')}${nv.length>6?' +'+(nv.length-6)+' more':''}. Verify before paying out a winner.</div></div>`:''})()}
-  ${due.length?`<div class="card" style="border-color:#f6c9c4;background:#fff6f4"><b style="color:var(--bad)">⚠ ${due.length} member${due.length>1?'s have':' has'} not paid for ${monthName(g,curMonth(g))}</b><div class="mut" style="margin-top:4px">${due.slice(0,8).map(x=>esc(x.name)).join(', ')}${due.length>8?' +'+(due.length-8)+' more':''}</div><button class="btn sm ghost" style="margin-top:10px" onclick="remindAll(true)">Send dues reminders</button></div>`:''}
-  ${sched}`;
+  const k=nextK();
+  const sched=`<h2>Draw schedule</h2><div class="card"><div class="tl">${Array.from({length:EV()},(_,i)=>{const dr=S.draws.find(x=>x.k===i),dt=evDate(i);
+    const head=i%P().dates.length===0?`<div class="mh">${monthName(Math.floor(i/P().dates.length))}</div>`:'';
+    return head+`<div class="t ${dr?'done':i===S.draws.length?'next':''}"><div class="row between"><b>Draw ${i+1}</b><span class="mut">${fmtD(dt)}</span></div>${dr?`<div class="mut">🏆 ${dr.winners.map(w=>esc(w.name)).join(' · ')}${dr.audio_path?' · 🎙':''}</div>`:i===S.draws.length?`<div class="mut" style="color:#b2401f">Next · ${fmtT(dt)}</div>`:''}</div>`}).join('')}</div></div>`;
+  if(k===null)return hdr('Live draw')+'<div class="card empty">All draws completed 🎉</div>'+sched;
+  const L=S.live;
+  if(!isLive()){const d=evDate(k),early=d-Chit.now()>30*6e4;
+    return hdr('Live draw')+`<div class="card" style="text-align:center"><div class="chip m">Draw ${k+1} of ${EV()} · ${fmtD(d)}, ${fmtT(d)}</div>
+    <div style="font-size:48px;margin:14px 0 6px">🎯</div><b style="font-size:17px">Open the live draw room</b>
+    <p class="mut" style="margin:6px 0 14px">Every member's app switches to the live draw. You spin, and all phones show the same winners at the same moment.</p>
+    <label class="chk" style="justify-content:center;text-align:left"><input type="checkbox" id="useMic" checked><span><b style="color:var(--tx)">🎙️ Speak live</b> — members hear you, and your audio is recorded for the replay</span></label>
+    <button class="btn gold full" style="margin-top:14px;font-size:16px;padding:15px" id="open">Open live draw room</button>
+    ${early?`<p class="mut" style="margin-top:8px">Scheduled for ${fmtD(d)} at ${fmtT(d)}. You can still open it early, for example to test.</p>`:''}
+    <p class="mut" style="margin-top:8px">👁 <span id="viewers">${viewers}</span> members have the app open</p></div>
+    ${unpaid(curMonth()).length?`<div class="card" style="border-color:#f6c9c4;background:#fff8f6"><b style="color:var(--bad)">⚠ ${unpaid(curMonth()).length} members haven't paid ${monthName(curMonth())}</b><button class="btn sm ghost" style="margin-top:10px" id="rem">Send dues reminders</button></div>`:''}`+sched;}
+  const v=Chit.liveView(L),done=L.winners.length>=P().per_draw;
+  return hdr('<span class="livedot"></span>Live · Draw '+(L.k+1))+`<div class="card" style="text-align:center">
+  <div class="row between wrap" style="gap:6px"><span class="mic ${bc?'on':''}" id="micst">${bc?'Mic live':L.audio_on?'Mic off':'No audio'}</span><span class="chip">👁 <span id="viewers">${viewers}</span> watching</span></div>
+  <div class="drum ${v.spinning?'spin':''}"><div class="drum-in"><div><div class="nm" id="dname">${v.spinning?'…':v.revealed.length?esc(v.revealed[v.revealed.length-1].name):'🎯'}</div><div class="mut" style="margin-top:6px">${v.spinning?'Drawing…':done?'All winners drawn':S.pool.length+' in the pot'}</div></div></div></div>
+  <div class="wins">${v.revealed.map((w,i)=>`<div class="win">${av(w.name)}<div class="grow"><b>${esc(w.name)}</b><span class="mut">Winner ${i+1}</span></div><b class="num" style="color:var(--gr)">${inr(payout())}</b></div>`).join('')}</div>
+  ${done?`<button class="btn green full" ${v.spinning?'disabled':''} id="fin" style="font-size:16px;padding:15px">✅ Publish result & close room</button>`
+  :`<button class="btn gold full" ${v.spinning?'disabled':''} id="spin" style="font-size:16px;padding:15px">${v.spinning?'Drawing…':'🎯 Spin — draw winner '+(L.winners.length+1)}</button>`}
+  <div class="row" style="gap:8px;margin-top:8px">${L.audio_on&&!bc?`<button class="btn ghost" style="flex:1" id="remic">🎙️ Turn mic on</button>`:''}${bc?`<button class="btn ghost" style="flex:1" id="micoff">Mute & stop mic</button>`:''}${!L.winners.length?`<button class="btn ghost" style="flex:1;color:var(--bad)" id="cancel">Close room</button>`:''}</div>
+  <p class="mut" style="margin-top:10px">Winners are picked at random by the server from members who haven't won yet. Once a winner is drawn, it can't be undone.</p></div>`;
 }
-function spin(){const g=G();const pool=eligible(g).filter(x=>!(ds.winners||[]).some(w=>w.id===x.id));if(!pool.length)return toast('No eligible members');
-  ds.spinning=true;render();let i=0;const iv=setInterval(()=>{const e=$('#dname');if(e)e.textContent=pool[i++%pool.length].name},70);
-  setTimeout(()=>{clearInterval(iv);const w=pool[crypto.getRandomValues(new Uint32Array(1))[0]%pool.length];ds={winners:[...(ds.winners||[]),w]};render();confetti()},2600)}
-function confirmDraw(){const g=G();const k=g.draws.length;g.draws.push({winners:ds.winners.map(x=>x.id),at:new Date().toISOString()});
-  const nm=curMonth(g);g.payments[nm]=g.payments[nm]||{};save();toast('Draw '+(k+1)+' saved: '+ds.winners.map(x=>x.name).join(' & '));ds={};render();scrollTo(0,0)}
-function confetti(){const c=['#ff7a59','#2b2f8f','#1f7a8c','#ffd2c4','#4549c4'];for(let i=0;i<70;i++){const e=document.createElement('div');e.className='confetti';e.style.left=Math.random()*100+'vw';e.style.background=c[i%5];e.style.animationDuration=(1.6+Math.random()*1.6)+'s';e.style.animationDelay=Math.random()*.4+'s';document.body.appendChild(e);setTimeout(()=>e.remove(),3600)}}
+function bindDraw(){
+  if(spinStop){spinStop();spinStop=null}clearTimeout(liveTick);
+  const r=$('#rem');if(r)r.onclick=()=>remindAll(true);
+  const o=$('#open');if(o)o.onclick=async()=>{o.disabled=true;const useMic=$('#useMic').checked;
+    try{if(useMic){try{await startMic()}catch(e){toast('Microphone blocked — opening without audio');}}
+      LV={t0:Date.now(),events:[{t:0,e:'open'}]};saveLV();
+      await act('chit_org_live_open',{p_audio:!!bc});poke();toast('Live room is open — members can join now')}catch(e){stopMic();o.disabled=false}};
+  const sp=$('#spin');if(sp)sp.onclick=async()=>{sp.disabled=true;
+    try{const before=S.live.winners.length;await act('chit_org_live_spin',{});poke();const w=S.live.winners[before];if(w){LV.events.push({t:Date.now()-LV.t0,e:'spin',w:w.id});saveLV()}}catch(e){}};
+  const fin=$('#fin');if(fin)fin.onclick=async()=>{fin.disabled=true;fin.textContent='Publishing…';
+    try{const k=S.live.k;const blob=await stopRec();
+      await act('chit_org_live_finish',{p_timeline:{events:LV.events,audio:!!blob}});poke();
+      stopMic();LV={t0:0,events:[]};saveLV();
+      if(blob&&blob.size>1000){toast('Result published — uploading recording…');try{await Chit.fn('upload_audio',{token,k,audio:await blobToDataUrl(blob)});await load();render();poke();toast('Recording saved for the replay')}catch(e){toast('Recording upload failed: '+Chit.errText(e))}}
+      else toast('Result published');
+      const d=S.draws.find(x=>x.k===k);if(d)sheet(`<h3>🎉 Draw ${k+1} published</h3>${d.winners.map(w=>`<div class="win" style="margin-top:8px">${av(w.name)}<div class="grow"><b>${esc(w.name)}</b></div><b class="num">${inr(payout())}</b></div>`).join('')}<a class="btn wa full" style="margin-top:14px" target="_blank" rel="noopener" href="${waShare(resultMsg(d))}">Share result on WhatsApp</a><button class="btn ghost full" style="margin-top:8px" data-close>Done</button>`)}
+    catch(e){fin.disabled=false;fin.textContent='✅ Publish result & close room'}};
+  const c=$('#cancel');if(c)c.onclick=()=>ask('Close the live room?',async()=>{await stopRec();stopMic();LV={t0:0,events:[]};saveLV();await act('chit_org_live_cancel',{});poke()},'Close room','No winners have been drawn, so nothing is lost.');
+  const rm=$('#remic');if(rm)rm.onclick=async()=>{try{await startMic();if(!LV.t0){LV={t0:Date.now(),events:[{t:0,e:'open'}]};saveLV()}render();toast('Mic is live')}catch(e){toast('Microphone blocked')}};
+  const mo=$('#micoff');if(mo)mo.onclick=async()=>{stopMic();await act('chit_org_live_audio',{p_on:false});poke()};
+  if(isLive()){const v=Chit.liveView(S.live);if(v.spinning){spinStop=Chit.spinNames($('#dname'),S.pool.concat(S.live.winners.map(w=>w.name)));liveTick=setTimeout(()=>{if(location.hash.startsWith('#/draw')){render();confetti()}},v.left+50)}}
+}
+function resultMsg(d){return `🎉 *IBN Chit Fund — Draw ${d.k+1} result*\n${fmtD(evDate(d.k))}\n\n${d.winners.map((w,i)=>`${i+1}. *${w.name}* — ${inr(payout())}`).join('\n')}\n\nMubarak! Watch the replay in the member app: ${MEMBER_APP}`}
 
+/* ---------- reminders ---------- */
+function dueMsg(x){const m=curMonth(),k=nextK(),d=k!==null?evDate(k):null;return `Assalamu Alaikum ${x.name.split(' ')[0]} sahib,\n\n*IBN Chit Fund* — your contribution of *${inr(P().monthly)}* for ${monthName(m)} is pending.\n\nNext draw: ${d?fmtD(d)+', '+fmtT(d):'—'} (live in the app).\nKindly pay before the draw. JazakAllah khair.`}
+function drawMsg(){const k=nextK(),d=evDate(k);return `📢 *IBN Chit Fund — Live draw*\n\nDraw ${k+1} of ${EV()} is on *${fmtD(d)} at ${fmtT(d)}*.\n${P().per_draw} members will each receive *${inr(payout())}*.\n\nWatch it live in the member app: ${MEMBER_APP}\nMonthly contribution: ${inr(P().monthly)} — please clear dues before the draw.`}
+function ics(){const k=nextK();if(k===null)return;const p=n=>String(n).padStart(2,'0');const f=x=>x.getFullYear()+p(x.getMonth()+1)+p(x.getDate())+'T'+p(x.getHours())+p(x.getMinutes())+'00';
+  const ev=[];for(let i=k;i<EV();i++){const d=evDate(i),e=new Date(d.getTime()+36e5);ev.push('BEGIN:VEVENT','UID:ibn-draw-'+i+'@chit.sbnapps.com','DTSTAMP:'+f(new Date()),'DTSTART:'+f(d),'DTEND:'+f(e),'SUMMARY:IBN Chit Fund — Live draw '+(i+1),'DESCRIPTION:Open chit.sbnapps.com and start the live draw','BEGIN:VALARM','TRIGGER:-P1D','ACTION:DISPLAY','DESCRIPTION:IBN draw tomorrow','END:VALARM','BEGIN:VALARM','TRIGGER:-PT30M','ACTION:DISPLAY','DESCRIPTION:IBN live draw in 30 minutes','END:VALARM','END:VEVENT')}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//SBNApps//IBN Chit//EN',...ev,'END:VCALENDAR'].join('\r\n')],{type:'text/calendar'}));a.download='IBN-Chit-draws.ics';a.click();toast('Calendar file saved — open it to add all draws')}
+function remindAll(duesOnly){const u=unpaid(curMonth());
+  sheet(`<h3>Remind members</h3>${duesOnly||nextK()===null?'':`<a class="btn wa full" target="_blank" rel="noopener" href="${waShare(drawMsg())}">📣 Post draw reminder to WhatsApp group</a><button class="btn ghost full" style="margin-top:8px" id="icsb">📅 Add all draws to my calendar</button>`}
+  <h2>Pending dues (${u.length})</h2><div class="list">${u.map(x=>`<div class="item">${av(x.name)}<div class="grow"><b>${esc(x.name)}</b><span class="mut">${inr(P().monthly)}</span></div><a class="btn wa sm" target="_blank" rel="noopener" href="${waLink(x.phone,dueMsg(x))}">Send</a></div>`).join('')||'<div class="empty">Everyone has paid ✅</div>'}</div>`,bg=>{const b=bg.querySelector('#icsb');if(b)b.onclick=ics})}
 function Reminders(){
-  const g=G(),d=nextDate(g),m=curMonth(g),up=unpaid(g,m);
-  const perm=('Notification' in window)?Notification.permission:'unsupported';
-  if(!d)return hdr('Reminders')+'<div class="card empty">All draws completed</div>';
-  return hdr('Reminders')+`<div class="card"><div class="row between"><b>📅 Next draw</b><span class="chip gold">${rel(d)}</span></div><div class="mut" style="margin:4px 0 12px">${fmtD(d)} · ${fmtT(d)} · Draw ${g.draws.length+1}/${events(g)}</div>
-  <div class="row wrap" style="gap:8px"><button class="btn sm" onclick="ics(G())">Add all draws to calendar</button><a class="btn sm wa" target="_blank" rel="noopener" href="${waShare(drawMsg(g))}">Post to WhatsApp group</a></div>
-  <p class="mut" style="margin-top:10px">The calendar file adds every remaining draw on the ${g.dates.map(ord).join(' & ')} with alerts 1 day and 2 hours before.</p>
-  ${perm==='default'?`<button class="btn ghost sm" style="margin-top:10px" onclick="askNotif()">🔔 Also notify me in this app</button>`:perm==='granted'?'<span class="chip ok" style="margin-top:10px">App notifications on</span>':''}</div>
-  <div class="card"><div class="row between"><b>💰 Dues · ${monthName(g,m)}</b><span class="chip ${up.length?'bad':'ok'}">${up.length} pending</span></div><div class="mut" style="margin:4px 0 6px">${inr(up.length*g.monthly)} to collect before ${fmtD(d)}</div>
-  <div class="list">${up.map(x=>`<div class="item">${av(x.name)}<div class="grow"><b>${esc(x.name)}</b><span class="mut">+91 ${esc(x.phone)}</span></div><a class="btn wa sm" target="_blank" rel="noopener" href="${waLink(x.phone,dueMsg(g,x))}">Remind</a></div>`).join('')||'<div class="empty">Everyone has paid ✅</div>'}</div></div>`;
+  const k=nextK();if(k===null)return hdr('Reminders')+'<div class="card empty">All draws completed</div>';
+  const d=evDate(k),m=curMonth(),up=unpaid(m),missing=S.members.filter(x=>x.kyc_status==='missing');
+  return hdr('Reminders')+`<div class="card"><div class="row between"><b>📅 Next live draw</b><span class="chip gold">${fmtD(d)}</span></div><div class="mut" style="margin:4px 0 12px">${fmtT(d)} · Draw ${k+1}/${EV()}</div>
+  <div class="row wrap" style="gap:8px"><button class="btn sm" id="icsb">Add all draws to calendar</button><a class="btn sm wa" target="_blank" rel="noopener" href="${waShare(drawMsg())}">Post to WhatsApp group</a></div></div>
+  <div class="card"><div class="row between"><b>💰 Dues · ${monthName(m)}</b><span class="chip ${up.length?'bad':'ok'}">${up.length} pending</span></div><div class="mut" style="margin:4px 0 6px">${inr(up.length*P().monthly)} to collect before ${fmtD(d)}</div>
+  <div class="list">${up.map(x=>`<div class="item">${av(x.name)}<div class="grow"><b>${esc(x.name)}</b><span class="mut">+91 ${esc(x.phone)}</span></div><a class="btn wa sm" target="_blank" rel="noopener" href="${waLink(x.phone,dueMsg(x))}">Remind</a></div>`).join('')||'<div class="empty">Everyone has paid ✅</div>'}</div></div>
+  ${missing.length?`<div class="card"><div class="row between"><b>🪪 Aadhaar not submitted</b><span class="chip bad">${missing.length}</span></div><p class="mut" style="margin:4px 0 6px">Remind them to open the member app and scan their Aadhaar QR.</p>
+  <div class="list">${missing.map(x=>`<div class="item">${av(x.name)}<div class="grow"><b>${esc(x.name)}</b></div><a class="btn wa sm" target="_blank" rel="noopener" href="${waLink(x.phone,`Assalamu Alaikum ${x.name.split(' ')[0]} sahib, please open the IBN Chit Fund member app (${MEMBER_APP}) and scan your Aadhaar QR to complete registration. JazakAllah khair.`)}">Remind</a></div>`).join('')}</div></div>`:''}`;
 }
 function More(){
-  const g=G(),sd=new Date(g.start);
-  return hdr('Settings')+`<div class="card"><div class="row"><div class="logo" style="width:52px;height:52px;font-size:14px">IBN</div><div class="grow"><b class="brand" style="font-size:17px">IBN Chit Fund</b><span class="mut">Bigger · Better · More Rewarding</span></div></div></div>
-  <div class="card"><b>Plan settings</b>
-  <div class="grid2" style="margin:6px 0 0"><div><label class="f">Monthly contribution ₹</label><input class="in" id="s_m" inputmode="numeric" value="${g.monthly}"></div><div><label class="f">Term (months)</label><input class="in" id="s_t" inputmode="numeric" value="${g.months}"></div>
-  <div><label class="f">Draw dates</label><input class="in" id="s_d" value="${g.dates.join(', ')}"></div><div><label class="f">Winners per draw</label><input class="in" id="s_w" inputmode="numeric" value="${g.perDraw}"></div>
-  <div><label class="f">Draw time</label><input class="in" id="s_h" type="time" value="${g.drawTime}"></div><div><label class="f">First month</label><input class="in" id="s_s" type="month" value="${sd.getFullYear()}-${String(sd.getMonth()+1).padStart(2,'0')}"></div></div>
-  <p class="mut" style="margin-top:10px">Currently ${inr(payout(g))} per winner, ${winnersPerMonth(g)} winners a month.</p>
-  <button class="btn full" style="margin-top:12px" onclick="savePlan()">Save plan</button></div>
+  const sd=P().start_month.slice(0,7);
+  return hdr('Settings')+`<div class="card"><div class="row"><div class="logo" style="width:52px;height:52px;font-size:14px">IBN</div><div class="grow"><b style="font-size:17px">${esc(P().name)}</b><span class="mut">Logged in as ${esc(S.organiser)}</span></div></div></div>
+  <div class="card"><b>Plan</b>
+  <div class="grid2" style="margin:6px 0 0"><div><label class="f">Monthly ₹</label><input class="in" id="s_m" inputmode="numeric" value="${P().monthly}"></div><div><label class="f">Term (months)</label><input class="in" id="s_t" inputmode="numeric" value="${P().months}"></div>
+  <div><label class="f">Draw dates</label><input class="in" id="s_d" value="${P().dates.join(', ')}"></div><div><label class="f">Winners per draw</label><input class="in" id="s_w" inputmode="numeric" value="${P().per_draw}"></div>
+  <div><label class="f">Draw time</label><input class="in" id="s_h" type="time" value="${P().draw_time.slice(0,5)}"></div><div><label class="f">First month</label><input class="in" id="s_s" type="month" value="${sd}"></div>
+  <div><label class="f">UPI ID for payments</label><input class="in" id="s_u" value="${esc(P().upi_id||'')}"></div><div><label class="f">Your WhatsApp (with 91)</label><input class="in" id="s_wa" inputmode="numeric" value="${esc(P().organiser_wa||'')}"></div></div>
+  <p class="mut" style="margin-top:10px">${inr(payout())} per winner · ${wpm()} winners a month</p>
+  <button class="btn full" style="margin-top:12px" id="savep">Save plan</button></div>
   <div class="card list">
-  <div class="item tap" onclick="exportData()"><span style="font-size:20px">⬇️</span><div class="grow"><b>Export backup (JSON)</b><span class="mut">Members, payments and winners</span></div></div>
-  <div class="item tap" onclick="installHint()"><span style="font-size:20px">📲</span><div class="grow"><b>Install on phone</b><span class="mut">Add to home screen</span></div></div>
-  <div class="item tap" onclick="ask('Reset everything to demo data?',()=>{S=seed();save();ds={};pm=null;toast('Demo data restored');go('#/')},'Reset')"><span style="font-size:20px">🔄</span><div class="grow"><b>Reset demo data</b><span class="mut">Back to 48 sample members</span></div></div>
-  </div><p class="mut" style="text-align:center;margin-top:18px">Data is saved on this device. Shared cloud sync comes in the full version.<br><br>Built by <a href="https://sbnapps.com" style="color:var(--m)">SBNApps</a></p>`;
+  <a class="item tap" style="text-decoration:none;color:inherit" target="_blank" rel="noopener" href="${waShare('IBN Chit Fund member app: '+MEMBER_APP)}"><span style="font-size:20px">🔗</span><div class="grow"><b>Share member app link</b><span class="mut">${MEMBER_APP.replace('https://','')}</span></div></a>
+  <div class="item tap" id="pw"><span style="font-size:20px">🔑</span><div class="grow"><b>Change password</b><span class="mut">For this organiser login</span></div></div>
+  <div class="item tap" id="out"><span style="font-size:20px">🚪</span><div class="grow"><b>Log out</b></div></div></div>
+  <p class="mut" style="text-align:center;margin-top:18px">Built by <a href="https://sbnapps.com" style="color:var(--m)">SBNApps</a></p>`;
+}
+function bindMore(){
+  $('#savep').onclick=()=>{const v=k=>$(k).value;const dates=[...new Set(v('#s_d').split(/[^\d]+/).map(Number).filter(n=>n>=1&&n<=28))].sort((a,b)=>a-b);if(!dates.length)return toast('Enter draw dates between 1 and 28');
+    act('chit_org_save_plan',{p:{monthly:+v('#s_m'),months:+v('#s_t'),dates,per_draw:+v('#s_w'),draw_time:v('#s_h'),start_month:v('#s_s')+'-01',upi_id:v('#s_u').trim(),organiser_wa:v('#s_wa').replace(/\D/g,'')}},'Plan saved').then(poke).catch(()=>{})};
+  $('#out').onclick=()=>ask('Log out?',()=>logout(),'Log out');
+  $('#pw').onclick=()=>sheet(`<h3>Change password</h3><label class="f">Current password</label><input class="in" type="password" id="po" autocomplete="current-password"><label class="f">New password (8+ characters)</label><input class="in" type="password" id="pn" autocomplete="new-password"><button class="btn full" style="margin-top:14px" id="pgo">Change password</button>`,bg=>{
+    bg.querySelector('#pgo').onclick=async()=>{try{await act('chit_org_change_password',{p_old:bg.querySelector('#po').value,p_new:bg.querySelector('#pn').value},'Password changed — other devices are logged out');bg.remove()}catch(e){}}});
 }
 
-/* ---------- actions ---------- */
-function go(h){location.hash=h}
-function togglePay(m,id){const g=G();g.payments[m]=g.payments[m]||{};g.payments[m][id]=!g.payments[m][id];save();render()}
-function remindAll(duesOnly){const g=G();const u=unpaid(g,curMonth(g));
-  sheet(`<h3>Remind members</h3>${duesOnly?'':`<a class="btn wa full" target="_blank" rel="noopener" href="${waShare(drawMsg(g))}">📣 Post draw reminder to WhatsApp group</a><button class="btn ghost full" style="margin-top:8px" onclick="ics(G())">📅 Add all draws to my calendar</button>`}
-  <h2>Pending dues (${u.length})</h2><div class="list">${u.map(x=>`<div class="item">${av(x.name)}<div class="grow"><b>${esc(x.name)}</b><span class="mut">${inr(g.monthly)}</span></div><a class="btn wa sm" target="_blank" rel="noopener" href="${waLink(x.phone,dueMsg(g,x))}">Send</a></div>`).join('')||'<div class="empty">Everyone has paid ✅</div>'}</div>`)}
-function editMember(id){const g=G(),x=id?g.members.find(m=>m.id===id):null;const w=x?wonAt(g,x.id):-1;
-  sheet(`<h3>${x?'Edit member':'Add member'}</h3>${w>=0?`<div class="chip gold" style="margin-bottom:6px">🏆 Won draw ${w+1} · ${fmtD(evDate(g,w))}</div>`:''}${x?`<div class="card" style="background:var(--sf2);border:0;padding:12px;margin:0 0 4px"><div class="row between"><b>🪪 Aadhaar</b>${kycChip(x)}</div><div class="mut" style="margin-top:4px">${x.kyc?esc(x.kyc.masked)+(x.kyc.status==='pending'?' · submitted from member app — check it, then verify':x.kyc.method==='photo'?' · verified by you':' · auto-verified by UIDAI QR'):'Not uploaded yet. The member is asked for it on first login.'}</div>
-  ${x.kyc&&x.kyc.status==='pending'?`<div class="row" style="gap:8px;margin-top:10px"><button class="btn green sm" style="flex:1" id="kv">✓ Mark verified</button><button class="btn ghost sm" style="flex:1;color:var(--bad)" id="kr">Reject</button></div>`:''}</div>`:''}<label class="f">Full name</label><input class="in" id="mn" value="${esc(x?.name||'')}" placeholder="e.g. Ghulam Nabi Bhat"><label class="f">WhatsApp number</label><input class="in" id="mp" inputmode="tel" value="${esc(x?.phone||'')}" placeholder="10-digit mobile">
-  <button class="btn full" style="margin-top:16px" id="ms">Save</button>${x&&w<0?`<button class="btn ghost full" style="margin-top:8px;color:var(--bad)" id="md">Remove member</button>`:''}`,bg=>{
-  bg.querySelector('#ms').onclick=()=>{const n=bg.querySelector('#mn').value.trim(),p=bg.querySelector('#mp').value.replace(/\D/g,'').slice(-10);if(!n)return toast('Enter a name');
-    if(x){x.name=n;x.phone=p}else g.members.push({id:uid(),name:n,phone:p});save();bg.remove();toast(x?'Saved':'Member added');render()};
-  const kv=bg.querySelector('#kv'),kr=bg.querySelector('#kr');
-  if(kv)kv.onclick=()=>{x.kyc.status='verified';save();bg.remove();toast('Aadhaar verified for '+x.name);render()};
-  if(kr)kr.onclick=()=>{x.kyc=null;save();bg.remove();toast('Rejected — '+x.name+' will be asked to upload again');render()};
-  const del=bg.querySelector('#md');if(del)del.onclick=()=>{bg.remove();ask('Remove '+x.name+'?',()=>{g.members=g.members.filter(m=>m.id!==x.id);save();render()},'Remove')}})}
-function importMembers(){sheet(`<h3>Import members</h3><p class="mut">Paste one member per line as <b>Name, phone</b>. This replaces the current list and is only allowed before the first draw.</p><textarea class="in" id="il" style="margin-top:10px" placeholder="Ghulam Nabi Bhat, 9906012345&#10;Abdul Rashid Mir, 7006012345"></textarea><button class="btn full" style="margin-top:12px" id="ig">Replace member list</button>`,bg=>{
-  bg.querySelector('#ig').onclick=()=>{const g=G();if(g.draws.length)return toast('Draws already started — edit members one by one');
-    const rows=bg.querySelector('#il').value.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const ph=(l.match(/\+?[\d][\d\s-]{8,}\d/)||[''])[0];return {id:uid(),kyc:null,name:l.replace(ph,'').replace(/[,;|\t]/g,' ').replace(/\s+/g,' ').trim(),phone:ph.replace(/\D/g,'').slice(-10)}}).filter(r=>r.name);
-    if(!rows.length)return toast('Nothing to import');g.members=rows;g.payments={0:{}};save();bg.remove();toast(rows.length+' members imported'+(rows.length!==48?' (plan expects 48)':''));render()}})}
-function savePlan(){const g=G();const v=k=>$(k).value;const dates=[...new Set(v('#s_d').split(/[^\d]+/).map(Number).filter(n=>n>=1&&n<=28))].sort((a,b)=>a-b);
-  if(!dates.length)return toast('Enter draw dates between 1 and 28');const[y,mo]=v('#s_s').split('-');
-  const ng={monthly:+v('#s_m')||g.monthly,months:Math.max(1,+v('#s_t')||g.months),dates,perDraw:Math.max(1,+v('#s_w')||1),drawTime:v('#s_h')||g.drawTime,start:y?new Date(+y,+mo-1,1).toISOString():g.start};
-  if(g.draws.length&&(ng.dates.join()!==g.dates.join()||ng.perDraw!==g.perDraw||ng.start!==g.start))return toast('Draws have started — dates, winners and start month are locked');
-  Object.assign(g,ng);save();toast('Plan saved · '+inr(payout(g))+' per winner');render()}
-function exportData(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,2)],{type:'application/json'}));a.download='ibn-chit-backup.json';a.click()}
-function installHint(){if(window._bip){_bip.prompt();return}sheet(`<h3>Install IBN Chit Fund</h3><p class="mut">Android (Chrome): tap ⋮ → <b>Add to Home screen</b>.<br><br>iPhone (Safari): tap Share → <b>Add to Home Screen</b>.</p>`)}
-function askNotif(){Notification.requestPermission().then(()=>{checkNotify();render()})}
-function checkNotify(){if(!('Notification' in window)||Notification.permission!=='granted')return;const today=new Date().toDateString();try{if(localStorage.getItem('ibn_notified')===today)return}catch(e){}
-  const g=G(),d=nextDate(g);if(d){const r=rel(d);if(r==='Today'||r==='Tomorrow'){try{new Notification('IBN Chit Fund',{body:'Draw '+(g.draws.length+1)+' '+r.toLowerCase()+' at '+fmtT(d),icon:'icon.svg'})}catch(e){}}}
-  try{localStorage.setItem('ibn_notified',today)}catch(e){}}
-addEventListener('beforeinstallprompt',e=>{e.preventDefault();window._bip=e});
-
 /* ---------- router ---------- */
-function render(){clearInterval(timer);const h=location.hash.slice(1)||'/';const a=(h.split('/')[1]||'').split('?')[0];
+function render(){
+  clearInterval(timer);
+  if(!token){$('#nav').hidden=true;$('#app').innerHTML=Login();bindLogin();return}
+  if(!S){$('#app').innerHTML='<div class="spinner"></div>';refresh();return}
+  $('#nav').hidden=false;
+  const h=location.hash.slice(1)||'/';const a=(h.split('/')[1]||'').split('?')[0];
   if(h.includes('?pay')){mtab='pay';history.replaceState(null,'','#/members')}
+  if(h.includes('?kyc')){mtab='list';mfilter='kyc';history.replaceState(null,'','#/members')}
   const map={'':Home,members:Members,draw:Draw,reminders:Reminders,more:More};
   $('#app').innerHTML=(map[a]||Home)();
   document.querySelectorAll('nav.tabs a').forEach(x=>x.classList.toggle('on',x.dataset.t===(a||'home')));
-  if(!a)startCountdown()}
+  document.querySelector('nav.tabs a[data-t="draw"] .ic').innerHTML=isLive()?'<span class="livedot" style="margin:0"></span>':'🎯';
+  if(a!=='draw'&&spinStop){spinStop();spinStop=null}
+  if(!a){const k=nextK();if(k!==null)timer=setInterval(()=>{const c=$('#cd');if(c)c.innerHTML=cdHtml(evDate(k)-Chit.now())},1000);const r=$('#rem');if(r)r.onclick=()=>remindAll()}
+  if(a==='members')bindMembers();if(a==='draw')bindDraw();if(a==='more')bindMore();
+  if(a==='reminders'){const b=$('#icsb');if(b)b.onclick=ics}
+}
 addEventListener('hashchange',()=>{render();scrollTo(0,0)});
-render();checkNotify();
+addEventListener('beforeunload',e=>{if(bc){e.preventDefault();e.returnValue=''}});
+setInterval(()=>{if(token&&S&&document.visibilityState==='visible'&&!busy)refresh()},20000);
+render();
+if(token)refresh();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
 </script>
 </body>
 </html>
